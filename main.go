@@ -58,7 +58,7 @@ func main() {
 	// Initialiser le Rate Limiter par IP.
 	ipLimiter, err := middleware.NewRateLimiter(
 		rateLimitRedis,
-		5,
+		60,
 		time.Minute,
 	)
 	if err != nil {
