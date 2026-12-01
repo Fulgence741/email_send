@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	redis "email-send-API/src/Redis"
 	setting "email-send-API/src/Setting"
 	"email-send-API/src/database"
 
@@ -362,7 +363,7 @@ func saveAttachment(file *multipart.FileHeader, emailID int64) (database.PieceJo
 }
 
 // ListEmailsHandler retourne les emails de l'application authentifiée.
-func ListEmailsHandler(db *gorm.DB) gin.HandlerFunc {
+func ListEmailsHandler(db *gorm.DB, cacheService *redis.Cache) gin.HandlerFunc {
 	return func(c *gin.Context) {
 
 		applicationID, ok := setting.AuthenticatedApplicationID(c)
@@ -389,6 +390,8 @@ func ListEmailsHandler(db *gorm.DB) gin.HandlerFunc {
 			})
 			return
 		}
+
+		//Recupération dans redis
 
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,

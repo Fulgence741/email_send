@@ -1,6 +1,7 @@
 package email
 
 import (
+	redisCache "email-send-API/src/Redis"
 	setting "email-send-API/src/Setting"
 	"email-send-API/src/middleware"
 
@@ -13,6 +14,7 @@ func RegisterRoutes(
 	router *gin.Engine,
 	db *gorm.DB,
 	smtpClient *SMTPClient,
+	cacheService *redisCache.Cache,
 	ipLimiter *middleware.RateLimiter,
 	appLimit *middleware.RateLimiter) {
 
@@ -21,7 +23,7 @@ func RegisterRoutes(
 	// Routes publiques
 	public := api.Group("")
 	{
-		public.POST("/applications", AddApplicationHandler(db))
+		public.POST("/applications", AddApplicationHandler(db, cacheService))
 	}
 
 	// Routes protégées par clé API
@@ -31,13 +33,13 @@ func RegisterRoutes(
 		middleware.RateLimitByApplication(appLimit))
 
 	{
-		protected.POST("/applications/liste", ListApplicationsHandler(db))
-		protected.POST("/applications/supprimer/:id_application", DeleteApplicationHandler(db))
+		protected.POST("/applications/liste", ListApplicationsHandler(db, cacheService))
+		protected.POST("/applications/supprimer/:id_application", DeleteApplicationHandler(db, cacheService))
 
 		protected.POST("/emails", AddEmailHandler(db, smtpClient))
-		protected.POST("/emails/liste", ListEmailsHandler(db))
+		protected.POST("/emails/liste", ListEmailsHandler(db, cacheService))
 		protected.POST("/emails/supprimer/:id_email", DeleteEmailHandler(db))
 
-		protected.POST("/tentatives", ListAttemptsHandler(db))
+		protected.POST("/tentatives", ListAttemptsHandler(db, cacheService))
 	}
 }

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	email "email-send-API/src/Email"
-	redis "email-send-API/src/Redis"
+	redisCache "email-send-API/src/Redis"
 	setting "email-send-API/src/Setting"
 	"email-send-API/src/database"
 	"email-send-API/src/middleware"
@@ -16,71 +16,86 @@ import (
 
 func main() {
 
-	// Charger la configuration
+	// Charger la configuration.
 	cfg, err := setting.LoadConfig()
 	if err != nil {
 		log.Fatalf("Erreur chargement configuration : %v", err)
 	}
 
-	// Connexion PostgreSQL
+	// Connexion PostgreSQL.
 	db, err := database.ConnectDB(cfg)
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	// Fermer proprement la connexion PostgreSQL
+	// Fermer proprement PostgreSQL.
 	sqlDB, err := db.DB()
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer sqlDB.Close()
 
-	// Client Redis dédié au Rate Limiting
-	rateLimitRedis, err := redis.NewRateLimitRedisClient(cfg)
+	// Client Redis dédié au Rate Limiting.
+	rateLimitRedis, err := redisCache.NewRateLimitRedisClient(cfg)
 	if err != nil {
 		log.Fatal("Erreur Redis Rate Limit :", err)
 	}
 	defer rateLimitRedis.Close()
 
-	// Client Redis dédié au Cache
-	cacheRedis, err := redis.NewCacheRedisClient(cfg)
+	// Client Redis dédié au Cache.
+	cacheRedisClient, err := redisCache.NewCacheRedisClient(cfg)
 	if err != nil {
 		log.Fatal("Erreur Redis Cache :", err)
 	}
-	defer cacheRedis.Close()
+	defer cacheRedisClient.Close()
 
-	// Initialiser le Rate Limiter par IP
-	ipLimiter, err := middleware.NewRateLimiter(rateLimitRedis, 5, time.Minute)
+	// Initialisation du service Cache.
+	cacheService, err := redisCache.Newcache(cacheRedisClient)
+	if err != nil {
+		log.Fatal("Erreur initialisation Cache :", err)
+	}
+
+	// Initialiser le Rate Limiter par IP.
+	ipLimiter, err := middleware.NewRateLimiter(
+		rateLimitRedis,
+		5,
+		time.Minute,
+	)
 	if err != nil {
 		log.Fatal("Erreur rate limit par IP :", err)
 	}
 
-	// Initialiser le Rate Limiter par application
-	appLimiter, err := middleware.NewRateLimiter(rateLimitRedis, 10, time.Minute)
+	// Initialiser le Rate Limiter par application.
+	appLimiter, err := middleware.NewRateLimiter(
+		rateLimitRedis,
+		10,
+		time.Minute,
+	)
 	if err != nil {
 		log.Fatal("Erreur rate limit par application :", err)
 	}
 
-	// Initialiser Gin
+	// Initialiser Gin.
 	router := gin.Default()
 
-	// Enregistrer les routes
+	// Création du client SMTP.
+	smtpClient := email.NewSMTPClient(cfg)
+
+	// Enregistrement des routes.
 	email.RegisterRoutes(
 		router,
 		db,
-		email.NewSMTPClient(cfg),
+		smtpClient,
+		cacheService,
 		ipLimiter,
 		appLimiter,
 	)
 
-	// Démarrer le serveur
+	// Démarrer le serveur.
 	port := strconv.Itoa(cfg.AppPort)
 
 	if err := router.Run(":" + port); err != nil {
 		log.Fatal(err)
 	}
-
-	// cacheRedis sera injecté dans les services qui utiliseront le cache.
-	_ = cacheRedis
 
 }
