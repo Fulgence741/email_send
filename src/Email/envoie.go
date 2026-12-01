@@ -1,7 +1,6 @@
 package email
 
 import (
-	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -9,8 +8,6 @@ import (
 
 	setting "email-send-API/src/Setting"
 	"email-send-API/src/database"
-
-	redis "email-send-API/src/Redis"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -88,78 +85,26 @@ func sendWithAttempts(db *gorm.DB,
 }
 
 // ListAttemptsHandler retourne les tentatives de l'application authentifiée.
-func ListAttemptsHandler(db *gorm.DB, cacheService *redis.Cache) gin.HandlerFunc {
+func ListAttemptsHandler(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		tentativeID, ok := setting.AuthenticatedIDTentative(c) // Récupérer l'identifiant de la tentative authentifiée depuis le contexte
+		applicationID, ok := setting.AuthenticatedApplicationID(c)
 		if !ok {
-			log.Printf("identifiant de tentative absent après authentification")
 			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Erreur lors de l'authentification."})
 			return
 		}
 
-		// Récupérer toutes les tentatives d'envoi pour l'application authentifiée
 		attempts := make([]database.Envoie, 0)
 		if err := db.Model(&database.Envoie{}).
-			Select("tentatives_envoi.*").                                        // Sélectionner toutes les colonnes de la table tentatives_envoi
-			Joins("JOIN emails ON emails.id_email = tentatives_envoi.id_email"). // Joindre la table emails pour filtrer par application
-			Where("emails.id_application = ?", tentativeID).                     // Filtrer par l'identifiant de l'application
-			Order("tentatives_envoi.id_email ASC").                              // Trier par identifiant d'email pour regrouper les tentatives par email
-			Order("tentatives_envoi.numero_tentative ASC").                      // Trier par numéro de tentative pour avoir l'ordre chronologique des tentatives
+			Joins("JOIN emails ON emails.id_email = tentatives_envoi.id_email").
+			Where("emails.id_application = ?", applicationID).
+			Order("tentatives_envoi.id_email ASC").
+			Order("tentatives_envoi.numero_tentative ASC").
 			Find(&attempts).Error; err != nil {
-			// Gérer les erreurs lors de la récupération des tentatives d'envoi
 			log.Printf("impossible de consulter les tentatives: %v", err)
 			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Erreur lors de la consultation des tentatives."})
 			return
 		}
 
-		cacheKey := fmt.Sprintf("application:%d", IDTentative)
-
-		var tentative database.Envoie
-		foundInCache := false
-
-		// Vérification du cache Redis.
-		// compatible avec cette signature.
-		if cacheService != nil {
-			found, err := cacheService.Get(c, cacheKey, &tentative)
-
-			if err != nil {
-				log.Printf("Erreur lecture Redis : %v", err)
-			} else if found {
-				foundInCache = true
-			}
-		}
-
-		// Si l'application n'existe pas dans Redis, consultation PostgreSQL.
-		if !foundInCache {
-
-			if err := db.First(&tentative, "id_tentative = ?", IDTentative).Error; err != nil {
-
-				if errors.Is(err, gorm.ErrRecordNotFound) {
-					c.JSON(http.StatusNotFound, gin.H{
-						"success": false,
-						"message": "Tentative introuvable.",
-					})
-					return
-				}
-
-				log.Printf("Impossible de consulter la tentative : %v", err)
-
-				c.JSON(http.StatusInternalServerError, gin.H{
-					"success": false,
-					"message": "Erreur lors de la consultation de la tentative.",
-				})
-				return
-			}
-
-			// Enregistrement dans Redis.
-			if cacheService != nil {
-				if err := cacheService.Set(c, cacheKey, tentative, 30*time.Minute); err != nil {
-					log.Printf("Impossible de mettre la tentative en cache : %v", err)
-				}
-			}
-		}
-
-		// Retourner la liste des tentatives d'envoi dans la réponse JSON
 		c.JSON(http.StatusOK, attempts)
 	}
 }

@@ -3,6 +3,7 @@ package email
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -15,7 +16,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	redis "email-send-API/src/Redis"
 	setting "email-send-API/src/Setting"
 	"email-send-API/src/database"
 
@@ -363,7 +363,7 @@ func saveAttachment(file *multipart.FileHeader, emailID int64) (database.PieceJo
 }
 
 // ListEmailsHandler retourne les emails de l'application authentifiée.
-func ListEmailsHandler(db *gorm.DB, cacheService *redis.Cache) gin.HandlerFunc {
+func ListEmailsHandler(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 
 		applicationID, ok := setting.AuthenticatedApplicationID(c)
@@ -390,8 +390,6 @@ func ListEmailsHandler(db *gorm.DB, cacheService *redis.Cache) gin.HandlerFunc {
 			})
 			return
 		}
-
-		//Recupération dans redis
 
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,
@@ -431,7 +429,7 @@ func DeleteEmailHandler(db *gorm.DB) gin.HandlerFunc {
 			applicationID,
 		).First(&emailRecord).Error; err != nil {
 
-			if err == gorm.ErrRecordNotFound {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
 				c.JSON(http.StatusNotFound, gin.H{
 					"success": false,
 					"message": "Email introuvable.",
@@ -487,10 +485,12 @@ func DeleteEmailHandler(db *gorm.DB) gin.HandlerFunc {
 		for _, attachment := range attachments {
 			if err := os.Remove(attachment.CheminFichier); err != nil &&
 				!os.IsNotExist(err) {
+				log.Printf("Erreur suppression pièce jointe %s: %v", attachment.CheminFichier, err)
 				c.JSON(http.StatusInternalServerError, gin.H{
-					"succes":  false,
-					"message": "Erreur lors de la suppression de l'email",
+					"success": false,
+					"message": "Email supprimé, mais une pièce jointe n'a pas pu être supprimée.",
 				})
+				return
 			}
 		}
 

@@ -40,8 +40,8 @@ func NewRateLimiter(client *redis.Client, limit int, window time.Duration) (*Rat
 	if limit < 1 {
 		return nil, fmt.Errorf("La limite de requête doit être positive")
 	}
-	if window.Microseconds() < 1 {
-		return nil, fmt.Errorf("La fenêtre du rate limit doit durer au moins une miilliseconde")
+	if window.Milliseconds() < 1 {
+		return nil, fmt.Errorf("la fenêtre du rate limit doit durer au moins une milliseconde")
 	}
 
 	return &RateLimiter{
@@ -88,7 +88,7 @@ func (limiter *RateLimiter) RetryAfterSeconds() int {
 
 func RateLimitByIP(limiter *RateLimiter) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		ok, err := limiter.Allow(c.Request.Context(), "rate_limit:ip"+c.ClientIP())
+		ok, err := limiter.Allow(c.Request.Context(), "rate_limit:ip:"+c.ClientIP())
 		if err != nil {
 			log.Printf("rate limit par IP indisponible: %v", err)
 			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{
@@ -98,7 +98,7 @@ func RateLimitByIP(limiter *RateLimiter) gin.HandlerFunc {
 		}
 		if !ok {
 			c.Header("Retry-After", strconv.Itoa(limiter.RetryAfterSeconds()))
-			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{
+			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
 				"error": "Trop de tentatives, ressayez plus tard",
 			})
 			return
@@ -129,7 +129,7 @@ func RateLimitByApplication(limiter *RateLimiter) gin.HandlerFunc {
 
 		if !ok {
 			c.Header("Retry-After", strconv.Itoa(limiter.RetryAfterSeconds()))
-			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{
+			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
 				"error": "Trop de tentatives, ressayez plus tard",
 			})
 			return

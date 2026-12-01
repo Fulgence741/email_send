@@ -30,9 +30,8 @@ type Config struct {
 	SMTPFrom     string
 	SMTPTLS      bool
 
-	RedisHost     string
-	RedisPort     int
-	RedisPassword string
+	RedisHost string
+	RedisPort int
 
 	RedisRateLimitUsername string
 	RedisRateLimitPassword string

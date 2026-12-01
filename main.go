@@ -68,7 +68,7 @@ func main() {
 	// Initialiser le Rate Limiter par application.
 	appLimiter, err := middleware.NewRateLimiter(
 		rateLimitRedis,
-		10,
+		60,
 		time.Minute,
 	)
 	if err != nil {

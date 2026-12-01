@@ -37,9 +37,9 @@ func RegisterRoutes(
 		protected.POST("/applications/supprimer/:id_application", DeleteApplicationHandler(db, cacheService))
 
 		protected.POST("/emails", AddEmailHandler(db, smtpClient))
-		protected.POST("/emails/liste", ListEmailsHandler(db, cacheService))
+		protected.POST("/emails/liste", ListEmailsHandler(db))
 		protected.POST("/emails/supprimer/:id_email", DeleteEmailHandler(db))
 
-		protected.POST("/tentatives", ListAttemptsHandler(db, cacheService))
+		protected.POST("/tentatives", ListAttemptsHandler(db))
 	}
 }
