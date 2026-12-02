@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -54,8 +55,7 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 			return
 		}
 
-		// Récupérer le formulaire multipart.
-		form, err := c.MultipartForm()
+		files, form, err := emailRequestFiles(c)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{
 				"success": false,
@@ -63,10 +63,9 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 			})
 			return
 		}
-		defer form.RemoveAll()
-
-		// Récupérer les fichiers.
-		files := form.File["fichiers"]
+		if form != nil {
+			defer form.RemoveAll()
+		}
 
 		// Vérifier le nombre de fichiers.
 		if len(files) > maxFiles {
@@ -137,7 +136,7 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 			Message:             dto.Message,
 			TypeContenu:         dto.TypeContenu,
 			Statut:              emailSending,
-			NombreMaxTentatives: 3,
+			NombreMaxTentatives: 2,
 			DelaiRetrySecondes:  60,
 			DateCreation:        now,
 			DateDebutTraitement: &now,
@@ -267,6 +266,29 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 			},
 		})
 	}
+}
+
+func emailRequestFiles(c *gin.Context) ([]*multipart.FileHeader, *multipart.Form, error) {
+	if c.ContentType() != "multipart/form-data" {
+		return nil, nil, nil
+	}
+
+	form, err := c.MultipartForm()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	fieldNames := make([]string, 0, len(form.File))
+	for fieldName := range form.File {
+		fieldNames = append(fieldNames, fieldName)
+	}
+	sort.Strings(fieldNames)
+
+	var files []*multipart.FileHeader
+	for _, fieldName := range fieldNames {
+		files = append(files, form.File[fieldName]...)
+	}
+	return files, form, nil
 }
 
 func pieceJointeResponses(attachments []database.PieceJointe) []database.PieceJointeResponseDTO {

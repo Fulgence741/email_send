@@ -98,10 +98,10 @@ func (Email) TableName() string {
 
 // CreateEmailDTO valide les données nécessaires à l'envoi d'un email.
 type CreateEmailDTO struct {
-	Destinataire string `form:"destinataire" binding:"required,email"`
-	Objet        string `form:"objet" binding:"required"`
-	Message      string `form:"message" binding:"required"`
-	TypeContenu  string `form:"type_contenu" binding:"required,oneof=TEXT HTML"`
+	Destinataire string `form:"destinataire" json:"destinataire" binding:"required,email"`
+	Objet        string `form:"objet" json:"objet" binding:"required"`
+	Message      string `form:"message" json:"message" binding:"required"`
+	TypeContenu  string `form:"type_contenu" json:"type_contenu" binding:"required,oneof=TEXT HTML"`
 }
 
 // Envoie correspond à une tentative d'envoi d'email.
