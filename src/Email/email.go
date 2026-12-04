@@ -24,16 +24,17 @@ import (
 	"gorm.io/gorm"
 )
 
+// constantes pour les statuts des emails et des pièces jointes
 const (
-	emailSending = "SENDING"
-	emailSent    = "SENT"
-	emailFailed  = "FAILED"
+	emailSending = "SENDING" // Statut de l'email en cours d'envoi
+	emailSent    = "SENT"    // Statut de l'email envoyé avec succès
+	emailFailed  = "FAILED"  // Statut de l'email ayant échoué à l'envoi
 
-	uploadDir      = "storage/uploads"
-	maxFileSize    = 10 << 20
-	maxTotalSize   = 25 << 20
-	maxFiles       = 5
-	maxRequestSize = 27 << 20
+	uploadDir      = "storage/uploads" // Répertoire pour stocker les fichiers téléchargés
+	maxFileSize    = 10 * 1024 * 1024  // 10 Mo
+	maxTotalSize   = 25 * 1024 * 1024  // 25 Mo
+	maxFiles       = 5                 // Nombre maximum de fichiers autorisés
+	maxRequestSize = 27 * 1024 * 1024  // 27 Mo pour inclure les métadonnées de la requête
 )
 
 // AddEmailHandler crée un email avec ses pièces jointes et lance son envoi.
@@ -46,6 +47,7 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 		// Récupérer les informations de l'email.
 		var dto database.CreateEmailDTO
 
+		// Bind les données de la requête au DTO.
 		if err := c.ShouldBind(&dto); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{
 				"success": false,
@@ -55,6 +57,7 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 			return
 		}
 
+		// Récupérer les fichiers de la requête.
 		files, form, err := emailRequestFiles(c)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{
@@ -64,7 +67,7 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 			return
 		}
 		if form != nil {
-			defer form.RemoveAll()
+			defer form.RemoveAll() // Nettoyer les fichiers temporaires après la fin de la requête
 		}
 
 		// Vérifier le nombre de fichiers.
@@ -79,6 +82,7 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 		// Vérifier les tailles individuelles et cumulées.
 		var totalSize int64
 
+		// Parcourir les fichiers pour vérifier les tailles et les noms.
 		for _, file := range files {
 			filename := filepath.Base(strings.ReplaceAll(file.Filename, "\\", "/"))
 			if filename == "." || filename == "" || utf8.RuneCountInString(filename) > 255 {
@@ -89,6 +93,16 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 				return
 			}
 
+			// Vérifier l'extension du fichier.
+			ext := strings.ToLower(filepath.Ext(filename))
+			if ext == "" {
+				c.JSON(http.StatusBadRequest, gin.H{
+					"success": false,
+					"message": "Le fichier doit posséder une extension.",
+				})
+				return
+			}
+			// Vérifier si le fichier est vide ou invalide.
 			if file.Size <= 0 {
 				c.JSON(http.StatusBadRequest, gin.H{
 					"success": false,
@@ -97,21 +111,23 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 				return
 			}
 
+			// Vérifier la taille maximale d'un fichier.
 			if file.Size > maxFileSize {
 				c.JSON(http.StatusBadRequest, gin.H{
 					"success": false,
-					"message": "Un fichier dépasse la limite de 10 Mio.",
+					"message": "Un fichier dépasse la limite de 10 Mo.",
 				})
 				return
 			}
 
-			totalSize += file.Size
+			totalSize += file.Size // Vérifier la taille totale des fichiers.
 		}
 
+		// Vérifier la taille totale des fichiers.
 		if totalSize > maxTotalSize {
 			c.JSON(http.StatusBadRequest, gin.H{
 				"success": false,
-				"message": "La taille totale dépasse 25 Mio.",
+				"message": "La taille totale dépasse 25 Mo.",
 			})
 			return
 		}
@@ -129,6 +145,7 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 		// Préparer l'email.
 		now := time.Now().UTC()
 
+		// Créer l'enregistrement de l'email dans la base de données.
 		emailRecord := database.Email{
 			IDApplication:       applicationID,
 			Destinataire:        dto.Destinataire,
@@ -137,11 +154,12 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 			TypeContenu:         dto.TypeContenu,
 			Statut:              emailSending,
 			NombreMaxTentatives: 2,
-			DelaiRetrySecondes:  60,
+			DelaiRetrySecondes:  5,
 			DateCreation:        now,
 			DateDebutTraitement: &now,
 		}
 
+		// Préparer les pièces jointes et enregistrer l'email et les pièces jointes dans la base de données.
 		var attachments []database.PieceJointe
 		var savedPaths []string
 
@@ -161,16 +179,19 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 				return err
 			}
 
-			for _, file := range files {
+			// Enregistrer les pièces jointes.
+			for _, file := range files { // Parcourir les fichiers téléchargés
 				attachment, err := saveAttachment(file, emailRecord.IDEmail)
 				if err != nil {
 					return err
 				}
 
+				// Enregistrer le chemin du fichier pour le nettoyage en cas d'échec.
 				savedPaths = append(savedPaths, attachment.CheminFichier)
 				attachments = append(attachments, attachment)
 			}
 
+			// Enregistrer les pièces jointes dans la base de données si elles existent.
 			if len(attachments) > 0 {
 				if err := tx.Create(&attachments).Error; err != nil {
 					return err
@@ -181,7 +202,7 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 		})
 
 		if err != nil {
-			cleanup()
+			cleanup() // Nettoyer les fichiers en cas d'échec
 
 			log.Printf("Erreur enregistrement email: %v", err)
 
@@ -207,6 +228,7 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 			"date_prochaine_tentative": nil,
 		}
 
+		// Mettre à jour le statut et le message d'erreur en fonction du résultat de l'envoi.
 		if sendErr != nil {
 			message := sendErr.Error()
 			updates["statut"] = emailFailed
@@ -216,6 +238,7 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 			updates["message_erreur"] = nil
 		}
 
+		// Mettre à jour l'email dans la base de données avec le résultat de l'envoi.
 		if err := db.Model(&emailRecord).Updates(updates).Error; err != nil {
 			log.Printf("Erreur mise à jour email: %v", err)
 
@@ -226,6 +249,7 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 			return
 		}
 
+		// Mettre à jour l'objet emailRecord avec les nouvelles valeurs
 		emailRecord.DateFinTraitement = &finishedAt
 		emailRecord.DateProchaineTentative = nil
 
@@ -234,6 +258,7 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 			emailRecord.Statut = emailFailed
 			emailRecord.MessageErreur = &message
 
+			// Retourner une réponse d'erreur si l'envoi a échoué.
 			if attemptErr != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{
 					"success": false,
@@ -243,6 +268,7 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 				return
 			}
 
+			// Retourner une réponse d'erreur si l'envoi a échoué.
 			c.JSON(http.StatusBadGateway, gin.H{
 				"success": false,
 				"message": "L'envoi de l'email a échoué.",
@@ -254,6 +280,7 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 			return
 		}
 
+		// Mettre à jour le statut de l'email en "SENT" et supprimer le message d'erreur
 		emailRecord.Statut = emailSent
 		emailRecord.MessageErreur = nil
 
@@ -268,22 +295,26 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 	}
 }
 
+// emailRequestFiles  récupère les fichiers d'une requête multipart/form-data.
 func emailRequestFiles(c *gin.Context) ([]*multipart.FileHeader, *multipart.Form, error) {
 	if c.ContentType() != "multipart/form-data" {
 		return nil, nil, nil
 	}
 
+	// Récupérer le formulaire multipart.
 	form, err := c.MultipartForm()
 	if err != nil {
 		return nil, nil, err
 	}
 
+	// Trier les noms de champs pour un ordre cohérent.
 	fieldNames := make([]string, 0, len(form.File))
 	for fieldName := range form.File {
 		fieldNames = append(fieldNames, fieldName)
 	}
-	sort.Strings(fieldNames)
+	sort.Strings(fieldNames) // Tri pour un ordre cohérent
 
+	// Récupérer tous les fichiers pour chaque nom de champ.
 	var files []*multipart.FileHeader
 	for _, fieldName := range fieldNames {
 		files = append(files, form.File[fieldName]...)
@@ -291,6 +322,7 @@ func emailRequestFiles(c *gin.Context) ([]*multipart.FileHeader, *multipart.Form
 	return files, form, nil
 }
 
+// pieceJointeResponses convertit les pièces jointes en DTO pour la réponse JSON.
 func pieceJointeResponses(attachments []database.PieceJointe) []database.PieceJointeResponseDTO {
 	responses := make([]database.PieceJointeResponseDTO, 0, len(attachments))
 	for _, attachment := range attachments {
@@ -323,6 +355,7 @@ func saveAttachment(file *multipart.FileHeader, emailID int64) (database.PieceJo
 		return attachment, err
 	}
 
+	// Détecter le type MIME à partir des premiers octets.
 	mimeType := http.DetectContentType(buffer[:n])
 
 	if _, err := src.Seek(0, io.SeekStart); err != nil {
@@ -336,14 +369,16 @@ func saveAttachment(file *multipart.FileHeader, emailID int64) (database.PieceJo
 		return attachment, err
 	}
 
+	// Générer un nom unique.
 	originalName := filepath.Base(strings.ReplaceAll(file.Filename, "\\", "/"))
 	if originalName == "." || originalName == "" || utf8.RuneCountInString(originalName) > 255 {
 		return attachment, fmt.Errorf("nom de fichier invalide (255 caractères maximum)")
 	}
+	// Générer un nom de fichier unique pour éviter les collisions.
 	filename := hex.EncodeToString(randomBytes) +
 		strings.ToLower(filepath.Ext(originalName))
 
-	destination := filepath.Join(uploadDir, filename)
+	destination := filepath.Join(uploadDir, filename) // Chemin complet du fichier à enregistrer
 
 	if err := os.MkdirAll(uploadDir, 0700); err != nil {
 		return attachment, err
@@ -358,7 +393,7 @@ func saveAttachment(file *multipart.FileHeader, emailID int64) (database.PieceJo
 	if err != nil {
 		return attachment, err
 	}
-
+	// Copier le contenu du fichier téléchargé vers le fichier de destination.
 	_, copyErr := io.Copy(dst, src)
 	closeErr := dst.Close()
 
@@ -367,11 +402,13 @@ func saveAttachment(file *multipart.FileHeader, emailID int64) (database.PieceJo
 		return attachment, copyErr
 	}
 
+	// Vérifier si la fermeture du fichier a échoué et supprimer le fichier si nécessaire
 	if closeErr != nil {
 		_ = os.Remove(destination)
 		return attachment, closeErr
 	}
 
+	// Préparer l'enregistrement de la pièce jointe dans la base de données.
 	attachment = database.PieceJointe{
 		IDEmail:       emailID,
 		NomFichier:    originalName,
@@ -397,15 +434,17 @@ func ListEmailsHandler(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
+		//	 Récupérer les emails de l'application authentifiée.
 		emails := make([]database.Email, 0)
 
-		if err := db.Where(
+		if err := db.Where( // Vérifier si l'email appartient à l'application authentifiée
 			"id_application = ?",
 			applicationID,
-		).Order("id_email DESC").Find(&emails).Error; err != nil {
+		).Order("id_email DESC").Find(&emails).Error; err != nil { // Vérifier si la récupération des emails a échoué
 
 			log.Printf("Erreur consultation emails: %v", err)
 
+			// Retourner une réponse d'erreur si la récupération des emails a échoué.
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"success": false,
 				"message": "Erreur lors de la consultation des emails.",
@@ -413,6 +452,7 @@ func ListEmailsHandler(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
+		// Retourner les emails dans la réponse JSON.
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,
 			"data":    emails,
@@ -433,6 +473,7 @@ func DeleteEmailHandler(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
+		// Récupérer l'identifiant de l'email à supprimer.
 		emailID, err := strconv.ParseInt(c.Param("id_email"), 10, 64)
 
 		if err != nil || emailID < 1 {
@@ -442,7 +483,7 @@ func DeleteEmailHandler(db *gorm.DB) gin.HandlerFunc {
 			})
 			return
 		}
-
+		// Vérifier si l'email existe et appartient à l'application authentifiée.
 		var emailRecord database.Email
 
 		if err := db.Where(
@@ -458,7 +499,7 @@ func DeleteEmailHandler(db *gorm.DB) gin.HandlerFunc {
 				})
 				return
 			}
-
+			// Autre erreur lors de la récupération de l'email.
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"success": false,
 				"message": "Erreur lors de la récupération de l'email.",
@@ -466,6 +507,7 @@ func DeleteEmailHandler(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
+		// Récupérer les pièces jointes associées à l'email.
 		var attachments []database.PieceJointe
 
 		if err := db.Where(
@@ -493,6 +535,7 @@ func DeleteEmailHandler(db *gorm.DB) gin.HandlerFunc {
 			return tx.Delete(&emailRecord).Error
 		})
 
+		// Vérifier si la suppression en base a échoué.
 		if err != nil {
 			log.Printf("Erreur suppression email: %v", err)
 
@@ -516,6 +559,7 @@ func DeleteEmailHandler(db *gorm.DB) gin.HandlerFunc {
 			}
 		}
 
+		// Retourner une réponse de succès.
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,
 			"message": "Email et pièces jointes supprimés avec succès.",

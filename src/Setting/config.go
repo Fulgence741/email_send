@@ -212,13 +212,16 @@ func getEnv(key, fallback string) string {
 // getIntEnv récupère une variable d'environnement et la convertit en entier.
 func getIntEnv(key, fallback string) (int, error) {
 
+	// Récupérer la valeur de la variable d'environnement ou utiliser la valeur par défaut
 	value := getEnv(key, fallback)
 
+	// Convertir la valeur en entier
 	result, err := strconv.Atoi(value)
 	if err != nil {
 		return 0, fmt.Errorf("%s doit être un entier valide : %w", key, err)
 	}
 
+	// Vérifier que le port est compris entre 1 et 65535
 	if result < 1 || result > 65535 {
 		return 0, fmt.Errorf("%s doit être compris entre 1 et 65535", key)
 	}

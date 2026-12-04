@@ -66,6 +66,7 @@ func AddApplicationHandler(db *gorm.DB, cacheService *redis.Cache) gin.HandlerFu
 			DateCreation: time.Now().UTC(),
 		}
 
+		// Enregistrement dans la base de données.
 		if err := db.Create(&application).Error; err != nil {
 
 			if errors.Is(err, gorm.ErrDuplicatedKey) {
@@ -265,6 +266,7 @@ func DeleteApplicationHandler(db *gorm.DB, cacheService *redis.Cache) gin.Handle
 			return
 		}
 
+		// Gestion des autres erreurs de transaction.
 		if err != nil {
 			log.Printf("Impossible de supprimer l'application %d : %v", applicationID, err)
 
@@ -291,6 +293,7 @@ func DeleteApplicationHandler(db *gorm.DB, cacheService *redis.Cache) gin.Handle
 				continue
 			}
 
+			// Suppression du fichier de pièce jointe.
 			if err := os.Remove(attachment.CheminFichier); err != nil && !os.IsNotExist(err) {
 				log.Printf(
 					"Impossible de supprimer la pièce jointe %q : %v",
@@ -300,6 +303,7 @@ func DeleteApplicationHandler(db *gorm.DB, cacheService *redis.Cache) gin.Handle
 			}
 		}
 
+		// Réponse de succès.
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,
 			"message": "Application supprimée avec succès.",

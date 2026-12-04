@@ -10,16 +10,19 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+// Cache contient les paramètres du service de cache Redis.
 type Cache struct {
 	client *redis.Client
 	prefix string
 }
 
+// NewCache crée une nouvelle instance du service de cache Redis.
 func Newcache(client *redis.Client) (*Cache, error) {
 	if client == nil {
 		return nil, fmt.Errorf("client Redis absent")
 	}
 
+	// Vérifier la connexion à Redis
 	return &Cache{
 		client: client,
 		prefix: "email-send:cache:",
@@ -159,11 +162,13 @@ func (c *Cache) Exists(ctx *gin.Context, key string) (bool, error) {
 		return false, fmt.Errorf("clé cache absente")
 	}
 
+	// Récupération du contexte HTTP.
 	requestCtx, err := requestContext(ctx)
 	if err != nil {
 		return false, err
 	}
 
+	// Vérification de l'existence de la clé dans Redis.
 	count, err := c.client.Exists(
 		requestCtx,
 		c.buildkey(key),
@@ -184,10 +189,12 @@ func (c *Cache) DeletePrefix(ctx *gin.Context, prefix string) error {
 		return fmt.Errorf("client Redis indisponible")
 	}
 
+	// Vérification de la présence du préfixe.
 	if prefix == "" {
 		return fmt.Errorf("préfixe absent")
 	}
 
+	// Récupération du contexte HTTP.
 	requestCtx, err := requestContext(ctx)
 	if err != nil {
 		return err

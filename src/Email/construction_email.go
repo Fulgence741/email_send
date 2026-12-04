@@ -101,6 +101,7 @@ func buildMIMEMessage(from, recipient *mail.Address, subject, body, contentType 
 	multipartWriter := multipart.NewWriter(&message)
 	message.WriteString("Content-Type: multipart/mixed; boundary=" + multipartWriter.Boundary() + "\r\n\r\n")
 
+	// Ajouter le corps du message en tant que première partie
 	bodyHeader := make(textproto.MIMEHeader)
 	bodyHeader.Set("Content-Type", bodyType+"; charset=UTF-8")
 	bodyHeader.Set("Content-Transfer-Encoding", "quoted-printable")
@@ -108,6 +109,7 @@ func buildMIMEMessage(from, recipient *mail.Address, subject, body, contentType 
 	if err != nil {
 		return nil, err
 	}
+	// Écrire le corps du message en utilisant l'encodage quoted-printable
 	bodyWriter := quotedprintable.NewWriter(bodyPart)
 	if _, err := io.WriteString(bodyWriter, body); err != nil {
 		return nil, err
@@ -132,22 +134,43 @@ func buildMIMEMessage(from, recipient *mail.Address, subject, body, contentType 
 
 // intégration d'une piece jointe dans l'email
 func writeAttachment(writer *multipart.Writer, attachment database.PieceJointe) error {
+	// Récupérer le nom de fichier de la pièce jointe
 	filename := path.Base(strings.ReplaceAll(attachment.NomFichier, "\\", "/"))
+	// Vérifier si le nom de fichier est valide
 	if filename == "." || filename == "/" || strings.ContainsAny(filename, "\r\n") {
 		return fmt.Errorf("nom de pièce jointe invalide")
 	}
-
+	// Déterminer le type MIME de la pièce jointe
 	contentType, params, err := mime.ParseMediaType(attachment.TypeMIME)
+
+	// Vérifier si le type MIME est valide et autorisé
 	if err != nil || strings.ContainsAny(attachment.TypeMIME, "\r\n") {
-		contentType = "application/octet-stream"
-		params = nil
+		return fmt.Errorf("type MIME invalide")
 	}
-	contentType = mime.FormatMediaType(contentType, params)
-	disposition := mime.FormatMediaType("attachment", map[string]string{"filename": filename})
+
+	// Liste des types MIME autorisés pour les pièces jointes
+	allowedTypes := map[string]bool{
+		"application/pdf":          true, // Autoriser les fichiers PDF
+		"image/gif":                true, // Autoriser les fichiers GIF
+		"image/png":                true, // Autoriser les fichiers PNG
+		"image/jpeg":               true, // Autoriser les fichiers JPEG
+		"application/vnd.ms-excel": true, // Autoriser les fichiers Excel (XLS)
+		"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": true, // Autoriser les fichiers Excel (XLSX)
+	}
+
+	// Vérifier si le type MIME est autorisé
+	if !allowedTypes[contentType] {
+		return fmt.Errorf("type de fichier non autorisé : %s", contentType)
+	}
+
+	// Formatage du type MIME et de la disposition de la pièce jointe
+	contentType = mime.FormatMediaType(contentType, params)                                    // Formatage du type MIME avec les paramètres
+	disposition := mime.FormatMediaType("attachment", map[string]string{"filename": filename}) // Formatage de la disposition de la pièce jointe avec le nom de fichier
 	if disposition == "" {
 		return fmt.Errorf("nom de pièce jointe invalide")
 	}
 
+	// Création d'une nouvelle partie pour la pièce jointe avec les en-têtes appropriés
 	header := make(textproto.MIMEHeader)
 	header.Set("Content-Type", contentType)
 	header.Set("Content-Disposition", disposition)
@@ -157,11 +180,13 @@ func writeAttachment(writer *multipart.Writer, attachment database.PieceJointe) 
 		return err
 	}
 
+	// Ouverture du fichier de la pièce jointe pour lecture
 	file, err := os.Open(attachment.CheminFichier)
 	if err != nil {
 		return fmt.Errorf("ouverture de la pièce jointe %q impossible: %w", filename, err)
 	}
 
+	// Encodage du contenu de la pièce jointe en base64 et écriture dans la partie correspondante
 	encoder := base64.NewEncoder(base64.StdEncoding, &mimeLineWriter{writer: part})
 	_, copyErr := io.Copy(encoder, file)
 	encoderErr := encoder.Close()
@@ -169,9 +194,11 @@ func writeAttachment(writer *multipart.Writer, attachment database.PieceJointe) 
 	if copyErr != nil {
 		return fmt.Errorf("lecture de la pièce jointe %q impossible: %w", filename, copyErr)
 	}
+	// Fermeture de l'encodeur et du fichier, gestion des erreurs
 	if encoderErr != nil {
 		return fmt.Errorf("encodage de la pièce jointe %q impossible: %w", filename, encoderErr)
 	}
+	// Fermeture du fichier de la pièce jointe et gestion des erreurs
 	if fileErr != nil {
 		return fmt.Errorf("fermeture de la pièce jointe %q impossible: %w", filename, fileErr)
 	}

@@ -93,13 +93,14 @@ func ListAttemptsHandler(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
+		// Récupérer les tentatives de l'application depuis la base de données
 		attempts := make([]database.Envoie, 0)
 		if err := db.Model(&database.Envoie{}).
 			Joins("JOIN emails ON emails.id_email = tentatives_envoi.id_email").
 			Where("emails.id_application = ?", applicationID).
 			Order("tentatives_envoi.id_email ASC").
 			Order("tentatives_envoi.numero_tentative ASC").
-			Find(&attempts).Error; err != nil {
+			Find(&attempts).Error; err != nil { // Requête pour récupérer les tentatives de l'application
 			log.Printf("impossible de consulter les tentatives: %v", err)
 			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Erreur lors de la consultation des tentatives."})
 			return
