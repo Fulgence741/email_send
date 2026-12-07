@@ -1,6 +1,7 @@
 package email
 
 import (
+	"archive/zip"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -81,9 +82,10 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 
 		// Vérifier les tailles individuelles et cumulées.
 		var totalSize int64
+		mimeTypes := make([]string, len(files))
 
 		// Parcourir les fichiers pour vérifier les tailles et les noms.
-		for _, file := range files {
+		for i, file := range files {
 			filename := filepath.Base(strings.ReplaceAll(file.Filename, "\\", "/"))
 			if filename == "." || filename == "" || utf8.RuneCountInString(filename) > 255 {
 				c.JSON(http.StatusBadRequest, gin.H{
@@ -119,6 +121,16 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 				})
 				return
 			}
+
+			mimeType, err := attachmentMIMEType(file, filename)
+			if err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{
+					"success": false,
+					"message": err.Error(),
+				})
+				return
+			}
+			mimeTypes[i] = mimeType
 
 			totalSize += file.Size // Vérifier la taille totale des fichiers.
 		}
@@ -180,8 +192,8 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 			}
 
 			// Enregistrer les pièces jointes.
-			for _, file := range files { // Parcourir les fichiers téléchargés
-				attachment, err := saveAttachment(file, emailRecord.IDEmail)
+			for i, file := range files { // Parcourir les fichiers téléchargés
+				attachment, err := saveAttachment(file, emailRecord.IDEmail, mimeTypes[i])
 				if err != nil {
 					return err
 				}
@@ -322,6 +334,65 @@ func emailRequestFiles(c *gin.Context) ([]*multipart.FileHeader, *multipart.Form
 	return files, form, nil
 }
 
+// attachmentMIMEType valide l'extension et le contenu du fichier avant son stockage.
+func attachmentMIMEType(file *multipart.FileHeader, filename string) (string, error) {
+	ext := strings.ToLower(filepath.Ext(filename))
+	src, err := file.Open()
+	if err != nil {
+		return "", fmt.Errorf("impossible de lire le fichier %q", filename)
+	}
+	defer src.Close()
+
+	buffer := make([]byte, 512)
+	n, readErr := io.ReadFull(src, buffer)
+	if readErr != nil && readErr != io.EOF && readErr != io.ErrUnexpectedEOF {
+		return "", fmt.Errorf("impossible de lire le fichier %q", filename)
+	}
+	detectedType := http.DetectContentType(buffer[:n])
+
+	switch ext {
+	case ".pdf":
+		if detectedType == "application/pdf" {
+			return "application/pdf", nil
+		}
+	case ".gif":
+		if detectedType == "image/gif" {
+			return "image/gif", nil
+		}
+	case ".png":
+		if detectedType == "image/png" {
+			return "image/png", nil
+		}
+	case ".jpg", ".jpeg":
+		if detectedType == "image/jpeg" {
+			return "image/jpeg", nil
+		}
+	case ".xls":
+		if n >= 8 && string(buffer[:8]) == "\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" {
+			return "application/vnd.ms-excel", nil
+		}
+	case ".xlsx":
+		archive, err := zip.NewReader(src, file.Size)
+		if err == nil {
+			hasContentTypes := false
+			hasWorkbook := false
+			for _, entry := range archive.File {
+				switch entry.Name {
+				case "[Content_Types].xml":
+					hasContentTypes = true
+				case "xl/workbook.xml":
+					hasWorkbook = true
+				}
+			}
+			if hasContentTypes && hasWorkbook {
+				return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", nil
+			}
+		}
+	}
+
+	return "", fmt.Errorf("type de fichier non autorisé ou contenu invalide : %s", filename)
+}
+
 // pieceJointeResponses convertit les pièces jointes en DTO pour la réponse JSON.
 func pieceJointeResponses(attachments []database.PieceJointe) []database.PieceJointeResponseDTO {
 	responses := make([]database.PieceJointeResponseDTO, 0, len(attachments))
@@ -337,7 +408,7 @@ func pieceJointeResponses(attachments []database.PieceJointe) []database.PieceJo
 }
 
 // saveAttachment enregistre un fichier et prépare ses informations.
-func saveAttachment(file *multipart.FileHeader, emailID int64) (database.PieceJointe, error) {
+func saveAttachment(file *multipart.FileHeader, emailID int64, mimeType string) (database.PieceJointe, error) {
 
 	var attachment database.PieceJointe
 
@@ -346,21 +417,6 @@ func saveAttachment(file *multipart.FileHeader, emailID int64) (database.PieceJo
 		return attachment, err
 	}
 	defer src.Close()
-
-	// Détecter le type MIME.
-	buffer := make([]byte, 512)
-	n, err := io.ReadFull(src, buffer)
-
-	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
-		return attachment, err
-	}
-
-	// Détecter le type MIME à partir des premiers octets.
-	mimeType := http.DetectContentType(buffer[:n])
-
-	if _, err := src.Seek(0, io.SeekStart); err != nil {
-		return attachment, err
-	}
 
 	// Générer un nom unique.
 	randomBytes := make([]byte, 16)

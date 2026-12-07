@@ -21,16 +21,18 @@
   `destinataire`, `objet`, `message` et `type_contenu` (`TEXT` ou `HTML`) en
   JSON ou en formulaire. Avec des pièces jointes, utilisez
   `multipart/form-data` et ajoutez un ou plusieurs champs `fichiers`. Jusqu'à
-  5 fichiers sont acceptés, de 10 Mio chacun et 25 Mio au total. En cas d'échec
-  SMTP, l'envoi est réessayé jusqu'à trois fois, avec un délai de 60 secondes
+  5 fichiers PDF, GIF, PNG, JPEG, XLS ou XLSX sont acceptés, de 10 Mio chacun
+  et 25 Mio au total. Le contenu doit correspondre à l'extension ; les fichiers
+  XLSX sont vérifiés comme classeurs Office Open XML. En cas d'échec SMTP,
+  l'envoi est réessayé jusqu'à deux fois au total, avec un délai de 5 secondes
   entre les tentatives.
 - `POST /v1/emails/liste` consulte les emails de l'application identifiée par la clé `X-API-Key`.
 - `POST /v1/emails/supprimer/{id}` supprime un email de l'application identifiée par la clé `X-API-Key`.
 - `POST /v1/tentatives` retourne directement la liste détaillée des tentatives
   d'envoi de l'application identifiée par la clé `X-API-Key`.
 
-Les routes `/v1` sont limitées à 20 requêtes par minute et par adresse IP.
-Les routes protégées ont également une limite de 20 requêtes par minute et par
+Les routes `/v1` sont limitées à 60 requêtes par minute et par adresse IP.
+Les routes protégées ont également une limite de 60 requêtes par minute et par
 application. Les compteurs sont partagés via Redis.
 
 Exemple avec `Postman` :
