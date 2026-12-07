@@ -12,10 +12,9 @@ import (
 )
 
 type Config struct {
-	AppName     string
-	AppEnv      string
-	AppPort     int
-	AdminAPIKey string
+	AppName string
+	AppEnv  string
+	AppPort int
 
 	DBHost     string
 	DBPort     int
@@ -79,10 +78,9 @@ func LoadConfig() (*Config, error) {
 	// Construire la configuration
 	cfg := &Config{
 		// application
-		AppName:     getEnv("APP_NAME", "email-send-API"),
-		AppEnv:      getEnv("APP_ENV", "development"),
-		AppPort:     appPort,
-		AdminAPIKey: getEnv("ADMIN_API_KEY", ""),
+		AppName: getEnv("APP_NAME", "email-send-API"),
+		AppEnv:  getEnv("APP_ENV", "development"),
+		AppPort: appPort,
 
 		// base de donnée
 		DBHost:     getEnv("DB_HOST", "localhost"),
@@ -133,10 +131,6 @@ func (cfg *Config) Validate() error {
 	if cfg.AppPort < 1 || cfg.AppPort > 65535 {
 		return fmt.Errorf("APP_PORT invalide")
 	}
-	if len(cfg.AdminAPIKey) < 32 {
-		return fmt.Errorf("ADMIN_API_KEY doit contenir au moins 32 caractères")
-	}
-
 	// Base de données
 	if cfg.DBPort < 1 || cfg.DBPort > 65535 {
 		return fmt.Errorf("DB_PORT invalide")

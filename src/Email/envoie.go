@@ -2,14 +2,10 @@ package email
 
 import (
 	"fmt"
-	"log"
-	"net/http"
 	"time"
 
-	setting "email-send-API/src/Setting"
 	"email-send-API/src/database"
 
-	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
@@ -33,7 +29,6 @@ func sendWithAttempts(db *gorm.DB,
 	if emailRecord.DelaiRetrySecondes < 0 {
 		return nil, fmt.Errorf("le délai entre les tentatives ne peut pas être négatif")
 	}
-
 	// Boucle pour envoyer l'email jusqu'à ce qu'il réussisse ou que le nombre maximum de tentatives soit atteint
 	var lastSendErr error
 	for numero := 1; numero <= emailRecord.NombreMaxTentatives; numero++ {
@@ -82,36 +77,4 @@ func sendWithAttempts(db *gorm.DB,
 	}
 	// Retourner la dernière erreur d'envoi si toutes les tentatives ont échoué
 	return lastSendErr, nil
-}
-
-// ListAttemptsHandler retourne les tentatives de l'application authentifiée.
-func ListAttemptsHandler(db *gorm.DB) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		var applicationID int64
-		if !setting.IsAdmin(c) {
-			var ok bool
-			applicationID, ok = setting.AuthenticatedApplicationID(c)
-			if !ok {
-				c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Erreur lors de l'authentification."})
-				return
-			}
-		}
-
-		attempts := make([]database.Envoie, 0)
-		query := db.Model(&database.Envoie{})
-		if !setting.IsAdmin(c) {
-			query = query.Where("emails.id_application = ?", applicationID)
-		}
-		if err := query.
-			Joins("JOIN emails ON emails.id_email = tentatives_envoi.id_email").
-			Order("tentatives_envoi.id_email ASC").
-			Order("tentatives_envoi.numero_tentative ASC").
-			Find(&attempts).Error; err != nil { // Requête pour récupérer les tentatives de l'application
-			log.Printf("impossible de consulter les tentatives: %v", err)
-			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Erreur lors de la consultation des tentatives."})
-			return
-		}
-
-		c.JSON(http.StatusOK, attempts)
-	}
 }
