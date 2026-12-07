@@ -87,17 +87,23 @@ func sendWithAttempts(db *gorm.DB,
 // ListAttemptsHandler retourne les tentatives de l'application authentifiée.
 func ListAttemptsHandler(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		applicationID, ok := setting.AuthenticatedApplicationID(c)
-		if !ok {
-			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Erreur lors de l'authentification."})
-			return
+		var applicationID int64
+		if !setting.IsAdmin(c) {
+			var ok bool
+			applicationID, ok = setting.AuthenticatedApplicationID(c)
+			if !ok {
+				c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Erreur lors de l'authentification."})
+				return
+			}
 		}
 
-		// Récupérer les tentatives de l'application depuis la base de données
 		attempts := make([]database.Envoie, 0)
-		if err := db.Model(&database.Envoie{}).
+		query := db.Model(&database.Envoie{})
+		if !setting.IsAdmin(c) {
+			query = query.Where("emails.id_application = ?", applicationID)
+		}
+		if err := query.
 			Joins("JOIN emails ON emails.id_email = tentatives_envoi.id_email").
-			Where("emails.id_application = ?", applicationID).
 			Order("tentatives_envoi.id_email ASC").
 			Order("tentatives_envoi.numero_tentative ASC").
 			Find(&attempts).Error; err != nil { // Requête pour récupérer les tentatives de l'application

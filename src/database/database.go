@@ -58,20 +58,50 @@ func ConnectDB(cfg *setting.Config) (*gorm.DB, error) {
 
 // Application correspond à la table applications.
 type Application struct {
-	IDApplication int64     `gorm:"primaryKey;column:id_application" json:"id_application"`
-	Nom           string    `gorm:"column:nom;not null" json:"nom"`
-	APIKeyHash    string    `gorm:"column:api_key_hash;not null" json:"-"`
-	Statut        string    `gorm:"column:statut;not null" json:"statut"`
-	DateCreation  time.Time `gorm:"column:date_creation;not null" json:"date_creation"`
+	IDApplication int64                   `gorm:"primaryKey;column:id_application" json:"id_application"`
+	IDRole        int64                   `gorm:"column:id_role;not null" json:"-"`
+	Nom           string                  `gorm:"column:nom;not null" json:"nom"`
+	APIKeyHash    string                  `gorm:"column:api_key_hash;not null" json:"-"`
+	Statut        string                  `gorm:"column:statut;not null" json:"statut"`
+	DateCreation  time.Time               `gorm:"column:date_creation;not null" json:"date_creation"`
+	Role          Role                    `gorm:"foreignKey:IDRole;references:IDRole" json:"role"`
+	Permissions   []ApplicationPermission `gorm:"foreignKey:IDApplication;references:IDApplication" json:"permissions"`
 }
 
 func (Application) TableName() string {
 	return "applications"
 }
 
+// Role correspond à la table roles.
+type Role struct {
+	IDRole       int64     `gorm:"primaryKey;column:id_role" json:"id_role"`
+	NomRole      string    `gorm:"column:nom_role;not null" json:"nom_role"`
+	Description  *string   `gorm:"column:description" json:"description"`
+	DateCreation time.Time `gorm:"column:date_creation;not null" json:"date_creation"`
+}
+
+func (Role) TableName() string {
+	return "roles"
+}
+
+// ApplicationPermission correspond aux permissions affectées à une application.
+type ApplicationPermission struct {
+	IDApplication int64  `gorm:"primaryKey;column:id_application" json:"-"`
+	Permission    string `gorm:"primaryKey;column:permission;not null" json:"permission"`
+}
+
+func (ApplicationPermission) TableName() string {
+	return "application_permissions"
+}
+
 // CreateApplicationDTO valide les données nécessaires à la création d'une application.
 type CreateApplicationDTO struct {
 	Nom string `json:"nom" binding:"required,max=100"`
+}
+
+// UpdateApplicationDTO contient le rôle administrable d'une application.
+type UpdateApplicationDTO struct {
+	Role string `json:"role" binding:"required"`
 }
 
 // Email correspond à la table emails.
@@ -98,10 +128,11 @@ func (Email) TableName() string {
 
 // CreateEmailDTO valide les données nécessaires à l'envoi d'un email.
 type CreateEmailDTO struct {
-	Destinataire string `form:"destinataire" json:"destinataire" binding:"required,email"`
-	Objet        string `form:"objet" json:"objet" binding:"required"`
-	Message      string `form:"message" json:"message" binding:"required"`
-	TypeContenu  string `form:"type_contenu" json:"type_contenu" binding:"required,oneof=TEXT HTML"`
+	IDApplication *int64 `form:"id_application" json:"id_application"`
+	Destinataire  string `form:"destinataire" json:"destinataire" binding:"required,email"`
+	Objet         string `form:"objet" json:"objet" binding:"required"`
+	Message       string `form:"message" json:"message" binding:"required"`
+	TypeContenu   string `form:"type_contenu" json:"type_contenu" binding:"required,oneof=TEXT HTML"`
 }
 
 // Envoie correspond à une tentative d'envoi d'email.

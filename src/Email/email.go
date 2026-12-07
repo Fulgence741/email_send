@@ -144,14 +144,36 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 			return
 		}
 
-		// Récupérer l'application authentifiée.
-		applicationID, ok := setting.AuthenticatedApplicationID(c)
-		if !ok {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"success": false,
-				"message": "Erreur lors de l'authentification.",
-			})
-			return
+		var applicationID int64
+		if setting.IsAdmin(c) {
+			if dto.IDApplication == nil || *dto.IDApplication < 1 {
+				c.JSON(http.StatusBadRequest, gin.H{
+					"success": false,
+					"message": "L'identifiant de l'application est obligatoire pour l'administrateur.",
+				})
+				return
+			}
+			applicationID = *dto.IDApplication
+			var application database.Application
+			if err := db.Select("id_application").First(&application, "id_application = ?", applicationID).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "Application introuvable."})
+					return
+				}
+				log.Printf("Impossible de vérifier l'application %d : %v", applicationID, err)
+				c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Erreur lors de la vérification de l'application."})
+				return
+			}
+		} else {
+			var ok bool
+			applicationID, ok = setting.AuthenticatedApplicationID(c)
+			if !ok {
+				c.JSON(http.StatusInternalServerError, gin.H{
+					"success": false,
+					"message": "Erreur lors de l'authentification.",
+				})
+				return
+			}
 		}
 
 		// Préparer l'email.
@@ -481,22 +503,26 @@ func saveAttachment(file *multipart.FileHeader, emailID int64, mimeType string) 
 func ListEmailsHandler(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 
-		applicationID, ok := setting.AuthenticatedApplicationID(c)
-		if !ok {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"success": false,
-				"message": "Erreur lors de l'authentification.",
-			})
-			return
+		var applicationID int64
+		if !setting.IsAdmin(c) {
+			var ok bool
+			applicationID, ok = setting.AuthenticatedApplicationID(c)
+			if !ok {
+				c.JSON(http.StatusInternalServerError, gin.H{
+					"success": false,
+					"message": "Erreur lors de l'authentification.",
+				})
+				return
+			}
 		}
 
-		//	 Récupérer les emails de l'application authentifiée.
 		emails := make([]database.Email, 0)
 
-		if err := db.Where( // Vérifier si l'email appartient à l'application authentifiée
-			"id_application = ?",
-			applicationID,
-		).Order("id_email DESC").Find(&emails).Error; err != nil { // Vérifier si la récupération des emails a échoué
+		query := db.Model(&database.Email{})
+		if !setting.IsAdmin(c) {
+			query = query.Where("id_application = ?", applicationID)
+		}
+		if err := query.Order("id_email DESC").Find(&emails).Error; err != nil {
 
 			log.Printf("Erreur consultation emails: %v", err)
 
@@ -520,13 +546,17 @@ func ListEmailsHandler(db *gorm.DB) gin.HandlerFunc {
 func DeleteEmailHandler(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 
-		applicationID, ok := setting.AuthenticatedApplicationID(c)
-		if !ok {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"success": false,
-				"message": "Erreur lors de l'authentification.",
-			})
-			return
+		var applicationID int64
+		if !setting.IsAdmin(c) {
+			var ok bool
+			applicationID, ok = setting.AuthenticatedApplicationID(c)
+			if !ok {
+				c.JSON(http.StatusInternalServerError, gin.H{
+					"success": false,
+					"message": "Erreur lors de l'authentification.",
+				})
+				return
+			}
 		}
 
 		// Récupérer l'identifiant de l'email à supprimer.
@@ -542,11 +572,11 @@ func DeleteEmailHandler(db *gorm.DB) gin.HandlerFunc {
 		// Vérifier si l'email existe et appartient à l'application authentifiée.
 		var emailRecord database.Email
 
-		if err := db.Where(
-			"id_email = ? AND id_application = ?",
-			emailID,
-			applicationID,
-		).First(&emailRecord).Error; err != nil {
+		emailQuery := db.Where("id_email = ?", emailID)
+		if !setting.IsAdmin(c) {
+			emailQuery = emailQuery.Where("id_application = ?", applicationID)
+		}
+		if err := emailQuery.First(&emailRecord).Error; err != nil {
 
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				c.JSON(http.StatusNotFound, gin.H{
@@ -556,6 +586,7 @@ func DeleteEmailHandler(db *gorm.DB) gin.HandlerFunc {
 				return
 			}
 			// Autre erreur lors de la récupération de l'email.
+			log.Printf("Erreur récupération email %d : %v", emailID, err)
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"success": false,
 				"message": "Erreur lors de la récupération de l'email.",
@@ -571,6 +602,7 @@ func DeleteEmailHandler(db *gorm.DB) gin.HandlerFunc {
 			emailID,
 		).Find(&attachments).Error; err != nil {
 
+			log.Printf("Erreur récupération des pièces jointes de l'email %d : %v", emailID, err)
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"success": false,
 				"message": "Erreur lors de la récupération des pièces jointes.",
@@ -580,6 +612,9 @@ func DeleteEmailHandler(db *gorm.DB) gin.HandlerFunc {
 
 		// Supprimer les données en base.
 		err = db.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Where("id_email = ?", emailID).Delete(&database.Envoie{}).Error; err != nil {
+				return err
+			}
 
 			if err := tx.Where(
 				"id_email = ?",

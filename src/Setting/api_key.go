@@ -15,11 +15,15 @@ import (
 
 // Clé pour stocker l'ID de l'application authentifiée dans le contexte Gin.
 const authenticatedApplicationIDKey = "authenticated_application_id"
+const authenticatedApplicationRoleKey = "authenticated_application_role"
+const authenticatedPermissionsKey = "authenticated_application_permissions"
+const authenticatedAdminKey = "authenticated_admin"
 
-// apiKeyApplication représente une application avec son ID et son statut.
+// apiKeyApplication représente les informations nécessaires à l'authentification.
 type apiKeyApplication struct {
 	IDApplication int64  `gorm:"column:id_application"`
 	Statut        string `gorm:"column:statut"`
+	NomRole       string `gorm:"column:nom_role"`
 }
 
 // GenerateAPIKey crée une clé aléatoire et son hash à conserver en base.
@@ -62,8 +66,8 @@ func ValidateAPIKey(apiKey, apiKeyHash string) bool {
 	return subtle.ConstantTimeCompare(hash[:], expectedHash) == 1
 }
 
-// APIKeyAuth authentifie une application à partir de l'en-tête X-API-Key.
-func APIKeyAuth(db *gorm.DB) gin.HandlerFunc {
+// APIKeyAuth authentifie l'administrateur configuré ou une application active.
+func APIKeyAuth(db *gorm.DB, adminAPIKey string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		apiKey := c.GetHeader("X-API-Key") // Récupère la clé API depuis l'en-tête de la requête.
 		if apiKey == "" {
@@ -72,10 +76,18 @@ func APIKeyAuth(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
+		if adminAPIKey != "" && ValidateAPIKey(apiKey, HashAPIKey(adminAPIKey)) {
+			c.Set(authenticatedAdminKey, true)
+			c.Set(authenticatedApplicationRoleKey, RoleAdmin)
+			c.Next()
+			return
+		}
+
 		// Vérifie la clé API dans la base de données.
 		var application apiKeyApplication
 		err := db.Table("applications").
-			Select("id_application, statut").
+			Select("applications.id_application, applications.statut, roles.nom_role").
+			Joins("JOIN roles ON roles.id_role = applications.id_role").
 			Where("api_key_hash = ?", HashAPIKey(apiKey)).
 			Take(&application).Error
 		// Si aucune application n'est trouvée, retourne une erreur 401 Unauthorized.
@@ -97,8 +109,16 @@ func APIKeyAuth(db *gorm.DB) gin.HandlerFunc {
 			c.Abort()
 			return
 		}
+
+		permissions := make(map[string]struct{})
+		for _, permission := range PermissionsForRole(application.NomRole) {
+			permissions[permission] = struct{}{}
+		}
+
 		// Stocke l'ID de l'application authentifiée dans le contexte Gin.
 		c.Set(authenticatedApplicationIDKey, application.IDApplication)
+		c.Set(authenticatedApplicationRoleKey, application.NomRole)
+		c.Set(authenticatedPermissionsKey, permissions)
 		c.Next()
 	}
 }
@@ -112,4 +132,29 @@ func AuthenticatedApplicationID(c *gin.Context) (int64, bool) {
 	// Vérifie si la valeur est bien un entier.
 	id, ok := value.(int64)
 	return id, ok
+}
+
+// IsAdmin indique si la requête est authentifiée avec la clé administrateur.
+func IsAdmin(c *gin.Context) bool {
+	value, exists := c.Get(authenticatedAdminKey)
+	isAdmin, ok := value.(bool)
+	return exists && ok && isAdmin
+}
+
+// AuthenticatedApplicationRole retourne le rôle de l'application authentifiée.
+func AuthenticatedApplicationRole(c *gin.Context) (string, bool) {
+	value, exists := c.Get(authenticatedApplicationRoleKey)
+	role, ok := value.(string)
+	return role, exists && ok
+}
+
+// HasApplicationPermission vérifie si l'application authentifiée possède la permission.
+func HasApplicationPermission(c *gin.Context, permission string) bool {
+	value, exists := c.Get(authenticatedPermissionsKey)
+	permissions, ok := value.(map[string]struct{})
+	if !exists || !ok {
+		return false
+	}
+	_, allowed := permissions[permission]
+	return allowed
 }

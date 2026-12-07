@@ -110,14 +110,20 @@ func RateLimitByIP(limiter *RateLimiter) gin.HandlerFunc {
 // configuraation de rate limit par application authentifiée
 func RateLimitByApplication(limiter *RateLimiter) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		applicationID, ok := setting.AuthenticatedApplicationID(c)
-		if !ok {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
-				"error": "application non authentifiée",
-			})
-			return
+		key := "rate_limit:application:"
+		if setting.IsAdmin(c) {
+			key += "admin"
+		} else {
+			applicationID, ok := setting.AuthenticatedApplicationID(c)
+			if !ok {
+				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
+					"error": "application non authentifiée",
+				})
+				return
+			}
+			key += strconv.FormatInt(applicationID, 10)
 		}
-		key := "rate_limit:application:" + strconv.FormatInt(applicationID, 10)
+
 		ok, err := limiter.Allow(c.Request.Context(), key)
 		if err != nil {
 			log.Printf("rate limit par application indisponible: %v", err)

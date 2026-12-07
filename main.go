@@ -89,6 +89,7 @@ func main() {
 		cacheService,
 		ipLimiter,
 		appLimiter,
+		cfg.AdminAPIKey,
 	)
 
 	// Démarrer le serveur.

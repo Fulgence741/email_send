@@ -16,30 +16,47 @@ func RegisterRoutes(
 	smtpClient *SMTPClient,
 	cacheService *redisCache.Cache,
 	ipLimiter *middleware.RateLimiter,
-	appLimit *middleware.RateLimiter) {
+	appLimit *middleware.RateLimiter,
+	adminAPIKey string) {
 
 	api := router.Group("/v1")
 	api.Use(middleware.RateLimitByIP(ipLimiter))
-	// Routes publiques
-	public := api.Group("")
-	{
-		public.POST("/applications", AddApplicationHandler(db, cacheService))
-	}
+	// L'inscription d'une application est publique et limitée par adresse IP.
+	api.POST("/applications", AddApplicationHandler(db, cacheService))
 
-	// Routes protégées par clé API
+	// Routes protégées par clé API.
 	protected := api.Group("")
 	protected.Use(
-		setting.APIKeyAuth(db),
+		setting.APIKeyAuth(db, adminAPIKey),
 		middleware.RateLimitByApplication(appLimit))
 
 	{
-		protected.POST("/applications/liste", ListApplicationsHandler(db, cacheService))
-		protected.POST("/applications/supprimer/:id_application", DeleteApplicationHandler(db, cacheService))
+		protected.POST("/applications/liste",
+			middleware.RequireRole(middleware.RoleUser, middleware.RoleModerator),
+			ListApplicationsHandler(db, cacheService))
+		protected.PUT("/applications/:id_application",
+			middleware.RequireAdmin(),
+			UpdateApplicationHandler(db, cacheService))
+		protected.POST("/applications/supprimer/:id_application",
+			middleware.RequireAdmin(),
+			DeleteApplicationHandler(db, cacheService))
 
-		protected.POST("/emails", AddEmailHandler(db, smtpClient))
-		protected.POST("/emails/liste", ListEmailsHandler(db))
-		protected.POST("/emails/supprimer/:id_email", DeleteEmailHandler(db))
+		protected.POST("/emails",
+			middleware.RequireRole(middleware.RoleUser, middleware.RoleModerator),
+			middleware.RequirePermission(middleware.PermissionEmailCreate),
+			AddEmailHandler(db, smtpClient))
+		protected.POST("/emails/liste",
+			middleware.RequireRole(middleware.RoleUser, middleware.RoleModerator),
+			middleware.RequirePermission(middleware.PermissionEmailRead),
+			ListEmailsHandler(db))
+		protected.POST("/emails/supprimer/:id_email",
+			middleware.RequireRole(middleware.RoleUser, middleware.RoleModerator),
+			middleware.RequirePermission(middleware.PermissionEmailDelete),
+			DeleteEmailHandler(db))
 
-		protected.POST("/tentatives", ListAttemptsHandler(db))
+		protected.POST("/tentatives",
+			middleware.RequireRole(middleware.RoleUser, middleware.RoleModerator),
+			middleware.RequirePermission(middleware.PermissionAttemptRead),
+			ListAttemptsHandler(db))
 	}
 }
