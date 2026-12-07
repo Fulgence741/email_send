@@ -16,7 +16,7 @@ import (
 // Clé pour stocker l'ID de l'application authentifiée dans le contexte Gin.
 const authenticatedApplicationIDKey = "authenticated_application_id"
 const authenticatedApplicationRoleKey = "authenticated_application_role"
-const authenticatedPermissionsKey = "authenticated_application_permissions"
+const authenticatedPermissionsKey = "authenticated_permissions"
 const authenticatedAdminKey = "authenticated_admin"
 
 // apiKeyApplication représente les informations nécessaires à l'authentification.

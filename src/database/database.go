@@ -58,14 +58,13 @@ func ConnectDB(cfg *setting.Config) (*gorm.DB, error) {
 
 // Application correspond à la table applications.
 type Application struct {
-	IDApplication int64                   `gorm:"primaryKey;column:id_application" json:"id_application"`
-	IDRole        int64                   `gorm:"column:id_role;not null" json:"-"`
-	Nom           string                  `gorm:"column:nom;not null" json:"nom"`
-	APIKeyHash    string                  `gorm:"column:api_key_hash;not null" json:"-"`
-	Statut        string                  `gorm:"column:statut;not null" json:"statut"`
-	DateCreation  time.Time               `gorm:"column:date_creation;not null" json:"date_creation"`
-	Role          Role                    `gorm:"foreignKey:IDRole;references:IDRole" json:"role"`
-	Permissions   []ApplicationPermission `gorm:"foreignKey:IDApplication;references:IDApplication" json:"permissions"`
+	IDApplication int64     `gorm:"primaryKey;column:id_application" json:"id_application"`
+	IDRole        int64     `gorm:"column:id_role;not null" json:"-"`
+	Nom           string    `gorm:"column:nom;not null" json:"nom"`
+	APIKeyHash    string    `gorm:"column:api_key_hash;not null" json:"-"`
+	Statut        string    `gorm:"column:statut;not null" json:"statut"`
+	DateCreation  time.Time `gorm:"column:date_creation;not null" json:"date_creation"`
+	Role          Role      `gorm:"foreignKey:IDRole;references:IDRole" json:"role"`
 }
 
 func (Application) TableName() string {
@@ -82,16 +81,6 @@ type Role struct {
 
 func (Role) TableName() string {
 	return "roles"
-}
-
-// ApplicationPermission correspond aux permissions affectées à une application.
-type ApplicationPermission struct {
-	IDApplication int64  `gorm:"primaryKey;column:id_application" json:"-"`
-	Permission    string `gorm:"primaryKey;column:permission;not null" json:"permission"`
-}
-
-func (ApplicationPermission) TableName() string {
-	return "application_permissions"
 }
 
 // CreateApplicationDTO valide les données nécessaires à la création d'une application.

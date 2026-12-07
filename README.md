@@ -36,7 +36,7 @@ Une application `USER` peut créer, consulter et supprimer ses propres emails, a
 
 Pour créer un email en tant qu'admin, fournissez aussi `id_application` dans le JSON ou le formulaire multipart ; une application ne peut pas choisir cette valeur pour agir au nom d'une autre. La suppression d'un email supprime également ses pièces jointes et ses tentatives d'envoi.
 
-Sur une base neuve, appliquez les migrations dans l'ordre : `migrations/000001_initial_schema.up.sql`, puis `migrations/000002_application_permissions.up.sql`. Si la première migration est déjà appliquée, appliquez uniquement la deuxième ; elle ajoute les permissions propres à chaque application.
+Les permissions sont déterminées par le rôle dans le code ; elles ne nécessitent aucune table dédiée. La migration existante `migrations/000001_initial_schema.up.sql` crée les rôles et leur relation avec les applications.
 
 Les routes `/v1` sont limitées à 60 requêtes par minute et par adresse IP.
 Les routes protégées ont également une limite de 60 requêtes par minute et par
