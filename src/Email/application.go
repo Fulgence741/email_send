@@ -213,31 +213,43 @@ func UpdateApplicationHandler(db *gorm.DB, cacheService *redis.Cache) gin.Handle
 	return func(c *gin.Context) {
 		applicationID, err := strconv.ParseInt(c.Param("id_application"), 10, 64)
 		if err != nil || applicationID < 1 {
-			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "Identifiant d'application invalide."})
+			c.JSON(http.StatusBadRequest, gin.H{
+				"success": false,
+				"message": "Identifiant d'application invalide."})
 			return
 		}
 
+		// Récupération des données JSON.
 		var dto database.UpdateApplicationDTO
 		if err := c.ShouldBindJSON(&dto); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "Données invalides.", "error": err.Error()})
+			c.JSON(http.StatusBadRequest, gin.H{
+				"success": false,
+				"message": "Données invalides.", "error": err.Error()})
 			return
 		}
+		// Validation du rôle.
 		role, _, err := applicationRoleAndPermissions(db, dto.Role)
 		if err != nil {
 			if errors.Is(err, errInvalidApplicationAccess) {
-				c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": err.Error()})
+				c.JSON(http.StatusBadRequest, gin.H{
+					"success": false,
+					"message": err.Error()})
 			} else {
 				log.Printf("Impossible de valider le rôle de l'application %d : %v", applicationID, err)
-				c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Erreur lors de la validation du rôle."})
+				c.JSON(http.StatusInternalServerError, gin.H{
+					"success": false,
+					"message": "Erreur lors de la validation du rôle."})
 			}
 			return
 		}
 
+		// Transaction SQL pour mettre à jour le rôle de l'application.
 		var application database.Application
 		err = db.Transaction(func(tx *gorm.DB) error {
 			if err := tx.First(&application, "id_application = ?", applicationID).Error; err != nil {
 				return err
 			}
+			// Mettre à jour le rôle de l'application.
 			if err := tx.Model(&application).Update("id_role", role.IDRole).Error; err != nil {
 				return err
 			}
@@ -245,25 +257,33 @@ func UpdateApplicationHandler(db *gorm.DB, cacheService *redis.Cache) gin.Handle
 			application.Role = role
 			return nil
 		})
+		// Gestion des erreurs de transaction.
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "Application introuvable."})
 			return
 		}
+		// Gestion des autres erreurs de transaction.
 		if err != nil {
 			log.Printf("Impossible de modifier l'application %d : %v", applicationID, err)
-			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Erreur lors de la modification de l'application."})
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"success": false,
+				"message": "Erreur lors de la modification de l'application."})
 			return
 		}
-
+		// Invalidation du cache Redis après la mise à jour de l'application.
 		if cacheService != nil {
 			if err := cacheService.Delete(c, fmt.Sprintf("application:%d", applicationID)); err != nil {
 				log.Printf("Impossible d'invalider le cache de l'application %d : %v", applicationID, err)
 			}
 		}
-		c.JSON(http.StatusOK, gin.H{"success": true, "message": "Application modifiée avec succès.", "data": applicationResponse(application)})
+		// Réponse de succès avec les informations mises à jour de l'application.
+		c.JSON(http.StatusOK, gin.H{
+			"success": true,
+			"message": "Application modifiée avec succès.", "data": applicationResponse(application)})
 	}
 }
 
+// DeleteApplicationHandler supprime une application et ses emails dans une transaction.
 func applicationResponse(application database.Application) gin.H {
 	return gin.H{
 		"id_application": application.IDApplication,
@@ -275,15 +295,17 @@ func applicationResponse(application database.Application) gin.H {
 	}
 }
 
+// applicationRoleAndPermissions retourne le rôle et les permissions pour un nom de rôle donné.
 var errInvalidApplicationAccess = errors.New("rôle d'application invalide")
 
 func applicationRoleAndPermissions(db *gorm.DB, roleName string) (database.Role, []string, error) {
 	roleName = strings.ToUpper(strings.TrimSpace(roleName))
 	permissions := setting.PermissionsForRole(roleName)
+	// Si le rôle n'est pas reconnu, retourner une erreur.
 	if len(permissions) == 0 {
 		return database.Role{}, nil, fmt.Errorf("%w: le rôle doit être USER ou MODERATOR.", errInvalidApplicationAccess)
 	}
-
+	// Récupérer le rôle depuis la base de données.
 	var role database.Role
 	if err := db.Where("nom_role = ?", roleName).First(&role).Error; err != nil {
 		return database.Role{}, nil, err
@@ -297,6 +319,7 @@ func DeleteApplicationHandler(db *gorm.DB, cacheService *redis.Cache) gin.Handle
 		// Récupération de l'identifiant demandé.
 		applicationID, err := strconv.ParseInt(c.Param("id_application"), 10, 64)
 
+		// Validation de l'identifiant.
 		if err != nil || applicationID < 1 {
 			c.JSON(http.StatusBadRequest, gin.H{
 				"success": false,
@@ -305,6 +328,7 @@ func DeleteApplicationHandler(db *gorm.DB, cacheService *redis.Cache) gin.Handle
 			return
 		}
 
+		// Transaction SQL pour supprimer l'application et ses emails.
 		var attachments []database.PieceJointe
 
 		// Transaction SQL.

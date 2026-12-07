@@ -25,7 +25,7 @@ func RequireAdmin() gin.HandlerFunc {
 		if !setting.IsAdmin(c) {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 				"success": false,
-				"message": "Cette action est réservée à l'administrateur.",
+				"message": "Vous ne pouvez effectuer cette action.",
 			})
 			return
 		}
@@ -51,6 +51,7 @@ func RequireRole(roles ...string) gin.HandlerFunc {
 		// Vérifie le rôle de l'application authentifiée
 		role, authenticated := setting.AuthenticatedApplicationRole(c)
 		if !authenticated {
+			// L'application n'est pas authentifiée, renvoie une réponse 401 Unauthorized
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
 				"success": false,
 				"message": "Application non authentifiée.",
@@ -59,6 +60,7 @@ func RequireRole(roles ...string) gin.HandlerFunc {
 		}
 		// Vérifie si le rôle de l'application est autorisé
 		if _, allowed := allowedRoles[role]; !allowed {
+			// Le rôle de l'application n'est pas autorisé, renvoie une réponse 403 Forbidden
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 				"success": false,
 				"message": "Le rôle de cette application n'autorise pas cette action.",
@@ -72,12 +74,15 @@ func RequireRole(roles ...string) gin.HandlerFunc {
 // RequirePermission vérifie la permission attribuée à l'application authentifiée.
 func RequirePermission(permission string) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		// Vérifie si l'utilisateur est l'administrateur
 		if setting.IsAdmin(c) {
 			c.Next()
 			return
 		}
 		// Vérifie si l'application authentifiée possède la permission requise
 		if !setting.HasApplicationPermission(c, permission) {
+
+			// L'application authentifiée ne possède pas la permission requise, renvoie une réponse 403 Forbidden
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 				"success": false,
 				"message": "Cette application ne possède pas la permission requise.",

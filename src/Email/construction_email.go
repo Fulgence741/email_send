@@ -1,4 +1,3 @@
-
 package email
 
 import (
@@ -76,7 +75,8 @@ func (request *mimeLineWriter) Write(data []byte) (int, error) {
 }
 
 // Fonction pour construire un email
-func buildMIMEMessage(from, recipient *mail.Address, subject, body, contentType string, attachments []database.PieceJointe) ([]byte, error) {
+func buildMIMEMessage(from, recipient *mail.Address,
+	subject, body, contentType string, attachments []database.PieceJointe) ([]byte, error) {
 	if from == nil || recipient == nil {
 		return nil, fmt.Errorf("expéditeur ou destinataire absent")
 	}
@@ -104,8 +104,8 @@ func buildMIMEMessage(from, recipient *mail.Address, subject, body, contentType 
 	// Stockage progressif des données
 	var message bytes.Buffer
 
-	fmt.Fprintf(&message, "From: %s\r\n", from.String()) // Ajout de l'expéditeur
-	fmt.Fprintf(&message, "To: %s\r\n", recipient.String()) // Ajout du destinataire
+	fmt.Fprintf(&message, "From: %s\r\n", from.String())                              // Ajout de l'expéditeur
+	fmt.Fprintf(&message, "To: %s\r\n", recipient.String())                           // Ajout du destinataire
 	fmt.Fprintf(&message, "Subject: %s\r\n", mime.QEncoding.Encode("UTF-8", subject)) // Ajout de l'objet
 
 	message.WriteString("MIME-Version: 1.0\r\n") // La version utilisée
@@ -213,10 +213,10 @@ func writeAttachment(writer *multipart.Writer, attachment database.PieceJointe) 
 
 	// Liste des types MIME autorisés pour les pièces jointes
 	allowedTypes := map[string]bool{
-		"application/pdf": true,          // Autoriser les fichiers PDF
-		"image/gif":       true,          // Autoriser les fichiers GIF
-		"image/png":       true,          // Autoriser les fichiers PNG
-		"image/jpeg":      true,          // Autoriser les fichiers JPEG
+		"application/pdf":          true, // Autoriser les fichiers PDF
+		"image/gif":                true, // Autoriser les fichiers GIF
+		"image/png":                true, // Autoriser les fichiers PNG
+		"image/jpeg":               true, // Autoriser les fichiers JPEG
 		"application/vnd.ms-excel": true, // Autoriser les fichiers Excel (XLS)
 		"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": true, // Autoriser les fichiers Excel (XLSX)
 	}

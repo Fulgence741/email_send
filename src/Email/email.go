@@ -398,7 +398,7 @@ func attachmentMIMEType(file *multipart.FileHeader, filename string) (string, er
 	case ".xls":
 		if n >= 8 && string(buffer[:8]) == "\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" {
 			return "application/vnd.ms-excel", nil
-		}
+		} // Vérifier si le fichier est un fichier Excel (XLSX)
 	case ".xlsx":
 		archive, err := zip.NewReader(src, file.Size)
 		if err == nil {
@@ -412,6 +412,7 @@ func attachmentMIMEType(file *multipart.FileHeader, filename string) (string, er
 					hasWorkbook = true
 				}
 			}
+			// Vérifier si le fichier est un fichier Excel (XLSX) valide
 			if hasContentTypes && hasWorkbook {
 				return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", nil
 			}
