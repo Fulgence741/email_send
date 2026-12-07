@@ -110,6 +110,7 @@ func RateLimitByIP(limiter *RateLimiter) gin.HandlerFunc {
 // configuraation de rate limit par application authentifiée
 func RateLimitByApplication(limiter *RateLimiter) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		// Déterminer la clé de rate limit en fonction de l'application authentifiée ou de l'administrateur
 		key := "rate_limit:application:"
 		if setting.IsAdmin(c) {
 			key += "admin"
@@ -121,9 +122,11 @@ func RateLimitByApplication(limiter *RateLimiter) gin.HandlerFunc {
 				})
 				return
 			}
+			// Ajouter l'identifiant de l'application à la clé de rate limit
 			key += strconv.FormatInt(applicationID, 10)
 		}
 
+		// Vérifier si la requête est autorisée par le rate limit
 		ok, err := limiter.Allow(c.Request.Context(), key)
 		if err != nil {
 			log.Printf("rate limit par application indisponible: %v", err)
@@ -132,7 +135,7 @@ func RateLimitByApplication(limiter *RateLimiter) gin.HandlerFunc {
 			})
 			return
 		}
-
+		// Si la requête dépasse le rate limit, renvoyer une réponse 429 Too Many Requests
 		if !ok {
 			c.Header("Retry-After", strconv.Itoa(limiter.RetryAfterSeconds()))
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{

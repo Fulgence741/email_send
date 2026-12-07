@@ -7,19 +7,21 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// Définition des rôles et permissions pour l'API.
 const (
-	RoleUser      = setting.RoleUser
-	RoleModerator = setting.RoleModerator
+	RoleUser      = setting.RoleUser      // Rôle d'utilisateur standard
+	RoleModerator = setting.RoleModerator // Rôle de modérateur
 
-	PermissionEmailCreate = setting.PermissionEmailCreate
-	PermissionEmailRead   = setting.PermissionEmailRead
-	PermissionEmailDelete = setting.PermissionEmailDelete
-	PermissionAttemptRead = setting.PermissionAttemptRead
+	PermissionEmailCreate = setting.PermissionEmailCreate // Permission de créer un email
+	PermissionEmailRead   = setting.PermissionEmailRead   // Permission de lire un email
+	PermissionEmailDelete = setting.PermissionEmailDelete // Permission de supprimer un email
+	PermissionAttemptRead = setting.PermissionAttemptRead // Permission de lire les tentatives d'envoi d'email
 )
 
 // RequireAdmin réserve une route à l'administrateur configuré.
 func RequireAdmin() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		// Vérifie si l'utilisateur est l'administrateur
 		if !setting.IsAdmin(c) {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 				"success": false,
@@ -33,17 +35,20 @@ func RequireAdmin() gin.HandlerFunc {
 
 // RequireRole autorise l'administrateur ou une application portant l'un des rôles indiqués.
 func RequireRole(roles ...string) gin.HandlerFunc {
+	// Crée un ensemble de rôles autorisés pour une vérification rapide
 	allowedRoles := make(map[string]struct{}, len(roles))
 	for _, role := range roles {
 		allowedRoles[role] = struct{}{}
 	}
 
+	// Retourne un middleware qui vérifie le rôle de l'application authentifiée
 	return func(c *gin.Context) {
 		if setting.IsAdmin(c) {
 			c.Next()
 			return
 		}
 
+		// Vérifie le rôle de l'application authentifiée
 		role, authenticated := setting.AuthenticatedApplicationRole(c)
 		if !authenticated {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
@@ -52,6 +57,7 @@ func RequireRole(roles ...string) gin.HandlerFunc {
 			})
 			return
 		}
+		// Vérifie si le rôle de l'application est autorisé
 		if _, allowed := allowedRoles[role]; !allowed {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 				"success": false,
@@ -70,6 +76,7 @@ func RequirePermission(permission string) gin.HandlerFunc {
 			c.Next()
 			return
 		}
+		// Vérifie si l'application authentifiée possède la permission requise
 		if !setting.HasApplicationPermission(c, permission) {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 				"success": false,

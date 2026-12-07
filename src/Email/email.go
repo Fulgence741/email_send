@@ -144,6 +144,7 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 			return
 		}
 
+		// Vérifier l'authentification et obtenir l'identifiant de l'application.
 		var applicationID int64
 		if setting.IsAdmin(c) {
 			if dto.IDApplication == nil || *dto.IDApplication < 1 {
@@ -153,6 +154,7 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 				})
 				return
 			}
+			// Vérifier si l'application existe dans la base de données.
 			applicationID = *dto.IDApplication
 			var application database.Application
 			if err := db.Select("id_application").First(&application, "id_application = ?", applicationID).Error; err != nil {
@@ -160,10 +162,12 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 					c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "Application introuvable."})
 					return
 				}
+				// Erreur lors de la vérification de l'application dans la base de données.
 				log.Printf("Impossible de vérifier l'application %d : %v", applicationID, err)
 				c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Erreur lors de la vérification de l'application."})
 				return
 			}
+			// Vérifier si l'application authentifiée a la permission de créer un email pour l'application spécifiée.
 		} else {
 			var ok bool
 			applicationID, ok = setting.AuthenticatedApplicationID(c)
@@ -363,13 +367,15 @@ func attachmentMIMEType(file *multipart.FileHeader, filename string) (string, er
 	if err != nil {
 		return "", fmt.Errorf("impossible de lire le fichier %q", filename)
 	}
-	defer src.Close()
+	defer src.Close() // Assurer la fermeture du fichier après la lecture
 
+	// Vérifier le type  en fonction de l'extension et du contenu du fichier.
 	buffer := make([]byte, 512)
 	n, readErr := io.ReadFull(src, buffer)
 	if readErr != nil && readErr != io.EOF && readErr != io.ErrUnexpectedEOF {
 		return "", fmt.Errorf("impossible de lire le fichier %q", filename)
 	}
+	// Détecter le type  du fichier en fonction de son contenu.
 	detectedType := http.DetectContentType(buffer[:n])
 
 	switch ext {
