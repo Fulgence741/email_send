@@ -388,6 +388,36 @@ func attachmentMIMEType(file *multipart.FileHeader, filename string) (string, er
 				return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", nil
 			}
 		}
+
+	case ".doc":
+		// Vérifier la signature binaire des anciens fichiers Word
+		if n >= 8 && string(buffer[:8]) == "\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" {
+			return "application/msword", nil
+		}
+
+		// Vérifier si le fichier est un fichier Word (DOCX)
+	case ".docx":
+		archive, err := zip.NewReader(src, file.Size)
+		if err == nil {
+			hasContentTypes := false
+			hasDocument := false
+
+			// Parcourir les fichiers dans l'archive ZIP pour vérifier la présence des fichiers nécessaires
+			for _, entry := range archive.File {
+				switch entry.Name {
+				case "[Content_Types].xml":
+					hasContentTypes = true
+				case "word/document.xml":
+					hasDocument = true
+				}
+			}
+
+			// Vérifier si le fichier est un fichier Word (DOCX) valide
+			if hasContentTypes && hasDocument {
+				return "application/vnd.openxmlformats-officedocument.wordprocessingml.document", nil
+			}
+		}
+
 	}
 
 	return "", fmt.Errorf("type de fichier non autorisé ou contenu invalide : %s", filename)
@@ -488,7 +518,7 @@ func ListEmailsHandler(db *gorm.DB) gin.HandlerFunc {
 			})
 			return
 		}
-
+		// Récupérer les emails pour l'application authentifiée.
 		emails := make([]database.Email, 0)
 
 		if err := db.Where("id_application = ?", applicationID).
@@ -524,6 +554,7 @@ func ListEmailAttemptsHandler(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
+		// Récupérer les tentatives d'envoi pour l'application authentifiée.
 		attempts := make([]database.Envoie, 0)
 		if err := db.Model(&database.Envoie{}).
 			Where(
@@ -533,6 +564,7 @@ func ListEmailAttemptsHandler(db *gorm.DB) gin.HandlerFunc {
 					"AND emails.id_application = ?)",
 				applicationID,
 			).
+			// Sélectionner les colonnes nécessaires pour la réponse.
 			Order("tentatives_envoi.id_email ASC").
 			Order("tentatives_envoi.numero_tentative ASC").
 			Find(&attempts).Error; err != nil {
@@ -544,6 +576,7 @@ func ListEmailAttemptsHandler(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
+		// Convertir les tentatives en DTO pour la réponse JSON.
 		responses := make([]database.ResponseEnvoieDTO, 0, len(attempts))
 		for _, attempt := range attempts {
 			responses = append(responses, database.ResponseEnvoieDTO{
@@ -556,7 +589,7 @@ func ListEmailAttemptsHandler(db *gorm.DB) gin.HandlerFunc {
 				ReponseServeur:  attempt.ReponseServeur,
 			})
 		}
-
+		// Retourner les tentatives dans la réponse JSON.
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,
 			"data":    responses,

@@ -196,9 +196,9 @@ func writeAttachment(writer *multipart.Writer, attachment database.PieceJointe) 
 	filename := filepath.Base(strings.ReplaceAll(attachment.NomFichier, "\\", "/"))
 
 	// Vérifier si le nom de fichier est valide
-	if filename == "." ||
-		filename == "/" ||
-		filename == "" ||
+	if filename == "." || // Le nom de fichier ne doit pas être un point (.) ou deux points (..)
+		filename == "/" || // Le nom de fichier ne doit pas être un slash (/)
+		filename == "" || // Le nom de fichier ne doit pas être vide
 		strings.ContainsAny(filename, "\r\n\x00") {
 		return fmt.Errorf("nom de pièce jointe invalide")
 	}
@@ -219,6 +219,8 @@ func writeAttachment(writer *multipart.Writer, attachment database.PieceJointe) 
 		"image/jpeg":               true, // Autoriser les fichiers JPEG
 		"application/vnd.ms-excel": true, // Autoriser les fichiers Excel (XLS)
 		"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": true, // Autoriser les fichiers Excel (XLSX)
+		"application/msword": true, // Autoriser les fichiers Word
+		"application/vnd.openxmlformats-officedocument.wordprocessingml.document": true, // Autoriser les fichiers Word (DOCX)
 	}
 
 	// Vérifier si le type MIME est autorisé
@@ -271,6 +273,7 @@ func writeAttachment(writer *multipart.Writer, attachment database.PieceJointe) 
 	_, copyErr := io.Copy(encoder, file)
 	encoderErr := encoder.Close()
 
+	// Gestion des erreurs lors de la lecture et de l'encodage de la pièce jointe
 	if copyErr != nil {
 		return fmt.Errorf(
 			"lecture de la pièce jointe %q impossible : %w",

@@ -36,14 +36,16 @@ func NewRateLimiter(client *redis.Client, limit int, window time.Duration) (*Rat
 	if client == nil {
 		return nil, fmt.Errorf("Client redis absent")
 	}
-
+	// Vérifier que la limite et la fenêtre sont valides
 	if limit < 1 {
 		return nil, fmt.Errorf("La limite de requête doit être positive")
 	}
+	// Vérifier que la fenêtre est positive
 	if window.Milliseconds() < 1 {
 		return nil, fmt.Errorf("la fenêtre du rate limit doit durer au moins une milliseconde")
 	}
 
+	// Créer une instance de RateLimiter avec les paramètres fournis
 	return &RateLimiter{
 			client: client,
 			limit:  limit,
@@ -59,10 +61,12 @@ func (limiter *RateLimiter) Allow(ctx context.Context, key string) (bool, error)
 	if limiter == nil || limiter.client == nil {
 		return false, fmt.Errorf("Rate limit redis non initialisée")
 	}
+	// Vérifier que la clé n'est pas vide
 	if key == "" {
 		return false, fmt.Errorf("Clé rate limit absente")
 
 	}
+	// Exécuter le script Lua pour incrémenter le compteur et vérifier si la requête est autorisée
 	count, err := allowRequestScript.Run(
 		ctx,
 		limiter.client,
@@ -77,6 +81,7 @@ func (limiter *RateLimiter) Allow(ctx context.Context, key string) (bool, error)
 // Determiner le delais d'attente avant ressaie
 
 func (limiter *RateLimiter) RetryAfterSeconds() int {
+	// Si le rate limiter n'est pas initialisé ou si la fenêtre est invalide, retourner 60 secondes par défaut
 	if limiter == nil || limiter.window <= 0 {
 		return 60
 	}
@@ -96,6 +101,7 @@ func RateLimitByIP(limiter *RateLimiter) gin.HandlerFunc {
 			})
 			return
 		}
+		// Si la requête dépasse le rate limit, renvoyer une réponse 429 Too Many Requests
 		if !ok {
 			c.Header("Retry-After", strconv.Itoa(limiter.RetryAfterSeconds()))
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
@@ -111,12 +117,14 @@ func RateLimitByIP(limiter *RateLimiter) gin.HandlerFunc {
 func RateLimitByApplication(limiter *RateLimiter) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		applicationID, ok := setting.AuthenticatedApplicationID(c)
+		// Si l'application n'est pas authentifiée, renvoyer une réponse 401 Unauthorized
 		if !ok {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
 				"error": "application non authentifiée",
 			})
 			return
 		}
+		// Construire la clé de rate limit spécifique à l'application
 		key := "rate_limit:application:" + strconv.FormatInt(applicationID, 10)
 
 		// Vérifier si la requête est autorisée par le rate limit

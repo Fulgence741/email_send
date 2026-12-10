@@ -11,7 +11,10 @@
 
 ## Routes
 
-- `POST /v1/applications` permet à une application de s'inscrire sans clé API. Corps JSON : `{"nom":"mon-application"}`. La clé `api_key` de la réponse n'est affichée qu'à la création ; conservez-la pour l'authentification.
+- `POST /v1/applications` 
+permet à une application de s'inscrire sans clé API. Corps JSON : 
+`{"nom":"mon-application"}`. La clé `api_key` 
+de la réponse n'est affichée qu'à la création ; conservez-la pour l'authentification.
 - `POST /v1/applications/liste` retourne uniquement l'application correspondant à la clé API.
 - `POST /v1/emails` envoie un email et enregistre son résultat dans `emails` et
   `tentatives_envoi`. La clé API identifie l'application ; à mettre dans
@@ -24,8 +27,12 @@
   XLSX sont vérifiés comme classeurs Office Open XML. En cas d'échec SMTP,
   l'envoi est réessayé jusqu'à deux fois au total, avec un délai de 5 secondes
   entre les tentatives.
-- `POST /v1/emails/liste` consulte uniquement les emails de l'application identifiée par `X-API-Key`. Chaque email inclut son statut d'envoi (`SENDING`, `SENT` ou `FAILED`).
-- `GET /v1/emails/tentatives` retourne toutes les tentatives des emails de l'application identifiée par `X-API-Key`. Chaque tentative indique son `id_email` ; aucune identité d'email n'est à fournir dans la requête.
+- `POST /v1/emails/liste`
+ consulte uniquement les emails de l'application identifiée par `X-API-Key`.
+  Chaque email inclut son statut d'envoi (`SENDING`, `SENT` ou `FAILED`).
+- `GET /v1/emails/tentatives`
+ retourne toutes les tentatives des emails de l'application identifiée par `X-API-Key`. 
+ Chaque tentative indique son `id_email` ; aucune identité d'email n'est à fournir dans la requête.
 
 Toutes les routes de consultation et d'envoi nécessitent la clé API de l'application. Les emails sont toujours associés à l'application authentifiée ; le client ne peut pas choisir une autre application. Il n'y a pas de route de suppression ni de route d'administration.
 
