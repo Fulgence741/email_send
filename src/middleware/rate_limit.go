@@ -144,7 +144,7 @@ func RateLimitByApplication(limiter *RateLimiter) gin.HandlerFunc {
 			})
 			return
 		}
-
+		// Si la requête est autorisée, passer au middleware suivant
 		c.Next()
 	}
 }
