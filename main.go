@@ -11,6 +11,8 @@ import (
 	"email-send-API/src/database"
 	"email-send-API/src/middleware"
 
+	"net/http"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -92,9 +94,16 @@ func main() {
 	)
 
 	// Démarrer le serveur.
-	port := strconv.Itoa(cfg.AppPort)
+	server := &http.Server{
+		Addr:              ":" + strconv.Itoa(cfg.AppPort),
+		Handler:           router,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 
-	if err := router.Run(":" + port); err != nil {
+	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
 
