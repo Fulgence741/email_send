@@ -28,7 +28,7 @@ func AddApplicationHandler(db *gorm.DB, cacheService *redis.Cache) gin.HandlerFu
 			})
 			return
 		}
-
+		// Nettoyage du nom de l'application.
 		dto.Nom = strings.TrimSpace(dto.Nom)
 		if dto.Nom == "" {
 			c.JSON(http.StatusBadRequest, gin.H{
@@ -38,6 +38,7 @@ func AddApplicationHandler(db *gorm.DB, cacheService *redis.Cache) gin.HandlerFu
 			return
 		}
 
+		// Génération de la clé API et de son hash.
 		apiKey, apiKeyHash, err := setting.GenerateAPIKey()
 		if err != nil {
 			log.Printf("Impossible de générer une clé API : %v", err)
@@ -48,12 +49,14 @@ func AddApplicationHandler(db *gorm.DB, cacheService *redis.Cache) gin.HandlerFu
 			return
 		}
 
+		// Création de l'application dans la base de données.
 		application := database.Application{
 			Nom:          dto.Nom,
 			APIKeyHash:   apiKeyHash,
 			Statut:       "ACTIF",
 			DateCreation: time.Now().UTC(),
 		}
+		// Enregistrement de l'application dans la base de données.
 		if err := db.Create(&application).Error; err != nil {
 			if errors.Is(err, gorm.ErrDuplicatedKey) {
 				c.JSON(http.StatusConflict, gin.H{
@@ -62,6 +65,7 @@ func AddApplicationHandler(db *gorm.DB, cacheService *redis.Cache) gin.HandlerFu
 				})
 				return
 			}
+			// Gestion des autres erreurs.
 			log.Printf("Impossible de créer l'application : %v", err)
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"success": false,
@@ -70,6 +74,7 @@ func AddApplicationHandler(db *gorm.DB, cacheService *redis.Cache) gin.HandlerFu
 			return
 		}
 
+		// Mettre l'application en cache pour 30 minutes si le service de cache est disponible.
 		if cacheService != nil {
 			cacheKey := fmt.Sprintf("application:%d", application.IDApplication)
 			if err := cacheService.Set(c, cacheKey, application, 30*time.Minute); err != nil {
@@ -77,6 +82,7 @@ func AddApplicationHandler(db *gorm.DB, cacheService *redis.Cache) gin.HandlerFu
 			}
 		}
 
+		// Réponse avec succès et la clé API.
 		c.JSON(http.StatusCreated, gin.H{
 			"success": true,
 			"message": "Application créée avec succès.",
@@ -103,6 +109,7 @@ func ListApplicationsHandler(db *gorm.DB, cacheService *redis.Cache) gin.Handler
 			return
 		}
 
+		// Vérification du cache avant de consulter la base de données.
 		cacheKey := fmt.Sprintf("application:%d", applicationID)
 		var application database.Application
 		foundInCache := false
@@ -115,6 +122,7 @@ func ListApplicationsHandler(db *gorm.DB, cacheService *redis.Cache) gin.Handler
 			}
 		}
 
+		// Si l'application n'est pas trouvée dans le cache, la récupérer depuis la base de données.
 		if !foundInCache {
 			if err := db.First(&application, "id_application = ?", applicationID).Error; err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -124,6 +132,7 @@ func ListApplicationsHandler(db *gorm.DB, cacheService *redis.Cache) gin.Handler
 					})
 					return
 				}
+				// Gestion des autres erreurs.
 				log.Printf("Impossible de consulter l'application %d : %v", applicationID, err)
 				c.JSON(http.StatusInternalServerError, gin.H{
 					"success": false,
@@ -131,6 +140,7 @@ func ListApplicationsHandler(db *gorm.DB, cacheService *redis.Cache) gin.Handler
 				})
 				return
 			}
+			// Mettre l'application en cache pour 30 minutes si le service de cache est disponible.
 			if cacheService != nil {
 				if err := cacheService.Set(c, cacheKey, application, 30*time.Minute); err != nil {
 					log.Printf("Impossible de mettre l'application en cache : %v", err)
@@ -138,6 +148,7 @@ func ListApplicationsHandler(db *gorm.DB, cacheService *redis.Cache) gin.Handler
 			}
 		}
 
+		// Réponse avec succès et les détails de l'application.
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,
 			"data":    application,

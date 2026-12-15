@@ -42,36 +42,3 @@ Les routes `/v1` sont limitées à 60 requêtes par minute et par adresse IP.
 Les routes protégées ont également une limite de 60 requêtes par minute et par
 application. Les compteurs sont partagés via Redis.
 
-Exemple avec `Postman` :
-
-Email sans pièce jointe :
-
-```sh
-curl -X POST http://localhost:8080/v1/emails \
-  -H "X-API-Key: votre-cle-api" \
-  -H "Content-Type: application/json" \
-  -d '{"destinataire":"destinataire@mail.com","objet":"Bonjour","message":"Contenu du message","type_contenu":"TEXT"}'
-```
-
-Email avec pièces jointes :
-
-```sh
-curl -X POST http://localhost:8080/v1/emails \
-  -H "X-API-Key: votre-cle-api" \
-  -F "destinataire=destinataire@mail.com" \
-  -F "objet=Bonjour" \
-  -F "message=Contenu du message" \
-  -F "type_contenu=TEXT" \
-  -F "fichiers=@./document.pdf" \
-  -F "fichiers=@./image.png"
-```
-
-Consulter toutes les tentatives de l'application :
-
-```sh
-curl http://localhost:8080/v1/emails/tentatives \
-  -H "X-API-Key: votre-cle-api"
-```
-
-
-

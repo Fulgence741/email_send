@@ -20,6 +20,7 @@ import (
 	"email-send-API/src/database"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lib/pq"
 	"gorm.io/gorm"
 )
 
@@ -54,6 +55,10 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 				"error":   err.Error(),
 			})
 			return
+		}
+
+		if dto.TypeContenu == "" {
+			dto.TypeContenu = "HTML" // Valeur par défaut si non spécifiée
 		}
 
 		// Récupérer les fichiers de la requête.
@@ -157,7 +162,7 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 		// Créer l'enregistrement de l'email dans la base de données.
 		emailRecord := database.Email{
 			IDApplication:       applicationID,
-			Destinataire:        dto.Destinataire,
+			Destinataire:        pq.StringArray(dto.Destinataire),
 			Objet:               dto.Objet,
 			Message:             dto.Message,
 			TypeContenu:         dto.TypeContenu,
@@ -185,6 +190,7 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 		err = db.Transaction(func(tx *gorm.DB) error {
 
 			if err := tx.Create(&emailRecord).Error; err != nil {
+
 				return err
 			}
 

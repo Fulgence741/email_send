@@ -20,3 +20,6 @@ tmp/
 
 # Fichier uploads
 uploads/
+
+# k6 test
+*.js

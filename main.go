@@ -95,14 +95,15 @@ func main() {
 
 	// Démarrer le serveur.
 	server := &http.Server{
-		Addr:              ":" + strconv.Itoa(cfg.AppPort),
-		Handler:           router,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		Addr:              ":" + strconv.Itoa(cfg.AppPort), // Port du serveur.
+		Handler:           router,                          // Gestionnaire HTTP.
+		ReadHeaderTimeout: 5 * time.Second,                 // Délai d'attente pour la lecture des en-têtes HTTP.
+		ReadTimeout:       15 * time.Second,                // Délai d'attente pour la lecture de la requête HTTP.
+		WriteTimeout:      30 * time.Second,                // Délai d'attente pour l'écriture de la réponse HTTP.
+		IdleTimeout:       60 * time.Second,                // Délai d'attente pour les connexions inactives.
 	}
 
+	// Démarrer le serveur HTTP.
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
 	}

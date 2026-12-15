@@ -75,9 +75,9 @@ func (request *mimeLineWriter) Write(data []byte) (int, error) {
 }
 
 // Fonction pour construire un email
-func buildMIMEMessage(from, recipient *mail.Address,
+func buildMIMEMessage(from *mail.Address, recipients []*mail.Address,
 	subject, body, contentType string, attachments []database.PieceJointe) ([]byte, error) {
-	if from == nil || recipient == nil {
+	if from == nil || len(recipients) == 0 {
 		return nil, fmt.Errorf("expéditeur ou destinataire absent")
 	}
 
@@ -85,8 +85,7 @@ func buildMIMEMessage(from, recipient *mail.Address,
 		return nil, fmt.Errorf("objet email invalide")
 	}
 
-	if strings.ContainsAny(from.String(), "\r\n") ||
-		strings.ContainsAny(recipient.String(), "\r\n") {
+	if strings.ContainsAny(from.String(), "\r\n") {
 		return nil, fmt.Errorf("adresse email invalide")
 	}
 
@@ -105,7 +104,7 @@ func buildMIMEMessage(from, recipient *mail.Address,
 	var message bytes.Buffer
 
 	fmt.Fprintf(&message, "From: %s\r\n", from.String())                              // Ajout de l'expéditeur
-	fmt.Fprintf(&message, "To: %s\r\n", recipient.String())                           // Ajout du destinataire
+	fmt.Fprintf(&message, "To: %s\r\n", recipients[0].String())                       // Ajout du destinataire
 	fmt.Fprintf(&message, "Subject: %s\r\n", mime.QEncoding.Encode("UTF-8", subject)) // Ajout de l'objet
 
 	message.WriteString("MIME-Version: 1.0\r\n") // La version utilisée

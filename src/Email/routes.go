@@ -33,6 +33,6 @@ func RegisterRoutes(
 		protected.POST("/applications/liste", ListApplicationsHandler(db, cacheService))
 		protected.POST("/emails", AddEmailHandler(db, smtpClient))
 		protected.POST("/emails/liste", ListEmailsHandler(db))
-		protected.GET("/emails/tentatives", ListEmailAttemptsHandler(db))
+		protected.POST("/emails/tentatives", ListEmailAttemptsHandler(db))
 	}
 }

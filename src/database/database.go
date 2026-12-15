@@ -10,6 +10,7 @@ import (
 
 	setting "email-send-API/src/Setting"
 
+	"github.com/lib/pq"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -76,20 +77,20 @@ type CreateApplicationDTO struct {
 
 // Email correspond à la table emails.
 type Email struct {
-	IDEmail                int64      `gorm:"primaryKey;column:id_email" json:"id_email"`
-	IDApplication          int64      `gorm:"column:id_application;not null" json:"id_application"`
-	Destinataire           string     `gorm:"column:destinataire;not null" json:"destinataire"`
-	Objet                  string     `gorm:"column:objet;not null" json:"objet"`
-	Message                string     `gorm:"column:message;not null" json:"message"`
-	TypeContenu            string     `gorm:"column:type_contenu;not null" json:"type_contenu"`
-	Statut                 string     `gorm:"column:statut;not null" json:"statut"`
-	NombreMaxTentatives    int        `gorm:"column:nombre_max_tentatives;not null" json:"nombre_max_tentatives"`
-	DelaiRetrySecondes     int        `gorm:"column:delai_retry_secondes;not null" json:"delai_retry_secondes"`
-	DateCreation           time.Time  `gorm:"column:date_creation;not null" json:"date_creation"`
-	DateDebutTraitement    *time.Time `gorm:"column:date_debut_traitement" json:"date_debut_traitement"`
-	DateFinTraitement      *time.Time `gorm:"column:date_fin_traitement" json:"date_fin_traitement"`
-	DateProchaineTentative *time.Time `gorm:"column:date_prochaine_tentative" json:"date_prochaine_tentative"`
-	MessageErreur          *string    `gorm:"column:message_erreur" json:"message_erreur"`
+	IDEmail                int64          `gorm:"primaryKey;column:id_email" json:"id_email"`
+	IDApplication          int64          `gorm:"column:id_application;not null" json:"id_application"`
+	Destinataire           pq.StringArray `gorm:"type:text[];column:destinataire;not null" json:"destinataire"`
+	Objet                  string         `gorm:"column:objet;not null" json:"objet"`
+	Message                string         `gorm:"column:message;not null" json:"message"`
+	TypeContenu            string         `gorm:"column:type_contenu;not null" json:"type_contenu"`
+	Statut                 string         `gorm:"column:statut;not null" json:"statut"`
+	NombreMaxTentatives    int            `gorm:"column:nombre_max_tentatives;not null" json:"nombre_max_tentatives"`
+	DelaiRetrySecondes     int            `gorm:"column:delai_retry_secondes;not null" json:"delai_retry_secondes"`
+	DateCreation           time.Time      `gorm:"column:date_creation;not null" json:"date_creation"`
+	DateDebutTraitement    *time.Time     `gorm:"column:date_debut_traitement" json:"date_debut_traitement"`
+	DateFinTraitement      *time.Time     `gorm:"column:date_fin_traitement" json:"date_fin_traitement"`
+	DateProchaineTentative *time.Time     `gorm:"column:date_prochaine_tentative" json:"date_prochaine_tentative"`
+	MessageErreur          *string        `gorm:"column:message_erreur" json:"message_erreur"`
 }
 
 func (Email) TableName() string {
@@ -98,10 +99,10 @@ func (Email) TableName() string {
 
 // CreateEmailDTO valide les données nécessaires à l'envoi d'un email.
 type CreateEmailDTO struct {
-	Destinataire string `form:"destinataire" json:"destinataire" binding:"required,email"`
-	Objet        string `form:"objet" json:"objet" binding:"required"`
-	Message      string `form:"message" json:"message" binding:"required"`
-	TypeContenu  string `form:"type_contenu" json:"type_contenu" binding:"required,oneof=TEXT HTML"`
+	Destinataire []string `form:"destinataire" json:"destinataire" binding:"required,min=1,dive,required,email"` // Validation pour chaque destinataire
+	Objet        string   `form:"objet" json:"objet" binding:"required"`
+	Message      string   `form:"message" json:"message" binding:"required"`
+	TypeContenu  string   `form:"type_contenu" json:"type_contenu" binding:"omitempty,oneof=TEXT HTML"`
 }
 
 // Envoie correspond à une tentative d'envoi d'email.

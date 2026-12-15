@@ -26,7 +26,7 @@ func NewSMTPClient(cfg *setting.Config) *SMTPClient {
 }
 
 // SendEmail envoie un email en utilisant la configuration SMTP du client.
-func (client *SMTPClient) SendEmail(destinataire, subject, body, contentType string, attachments []database.PieceJointe) error {
+func (client *SMTPClient) SendEmail(destinataire []string, subject, body, contentType string, attachments []database.PieceJointe) error {
 
 	// Vérifier la configuration
 	if client == nil || client.Configuration == nil {
@@ -57,14 +57,18 @@ func (client *SMTPClient) SendEmail(destinataire, subject, body, contentType str
 	if err != nil {
 		return fmt.Errorf("adresse expéditeur invalide : %w", err)
 	}
-
-	// Vérifier l'adresse destinataire
-	recipient, err := mail.ParseAddress(destinataire)
-
-	if err != nil {
-		return fmt.Errorf("adresse destinataire invalide : %w", err)
+	// vérifier les addresses destinataires
+	if len(destinataire) == 0 {
+		return fmt.Errorf("au moins un destinataire est requis")
 	}
-
+	recipients := make([]*mail.Address, 0, len(destinataire))
+	for _, address := range destinataire {
+		recipient, err := mail.ParseAddress(address)
+		if err != nil {
+			return fmt.Errorf("adresse destinataire invalide : %w", err)
+		}
+		recipients = append(recipients, recipient)
+	}
 	// Vérifier l'objet de l'email contre les injections d'en-têtes
 	if strings.ContainsAny(subject, "\r\n") {
 		return fmt.Errorf("objet email invalide")
@@ -77,7 +81,7 @@ func (client *SMTPClient) SendEmail(destinataire, subject, body, contentType str
 		return fmt.Errorf("type de contenu invalide : TEXT ou HTML attendu")
 	}
 
-	message, err := buildMIMEMessage(from, recipient, subject, body, contentType, attachments)
+	message, err := buildMIMEMessage(from, recipients, subject, body, contentType, attachments)
 	if err != nil {
 		return fmt.Errorf("construction du message impossible : %w", err)
 	}
@@ -144,7 +148,7 @@ func (client *SMTPClient) SendEmail(destinataire, subject, body, contentType str
 	}
 
 	// Définir le destinataire
-	if err := smtpConnection.Rcpt(recipient.Address); err != nil {
+	if err := smtpConnection.Rcpt(recipients[0].Address); err != nil {
 		return fmt.Errorf("erreur définition destinataire : %w", err)
 	}
 
