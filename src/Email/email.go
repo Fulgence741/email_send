@@ -229,8 +229,9 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 		}
 
 		// Envoyer l'email.
-		sendErr, attemptErr := sendWithAttempts(db, &emailRecord, smtpClient, attachments)
+		sendErr, attemptErr := sendWithAttempts(db, &emailRecord, smtpClient, dto.Cc, dto.Bcc, attachments)
 
+		// Si une erreur s'est produite lors de l'enregistrement d'une tentative, elle est prioritaire sur l'erreur d'envoi.
 		if attemptErr != nil {
 			sendErr = attemptErr
 		}
@@ -238,6 +239,7 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 		// Enregistrer le résultat de l'envoi.
 		finishedAt := time.Now().UTC()
 
+		// Préparer les mises à jour pour l'email après l'envoi.
 		updates := map[string]interface{}{
 			"date_fin_traitement":      finishedAt,
 			"date_prochaine_tentative": nil,
@@ -448,13 +450,13 @@ func saveAttachment(file *multipart.FileHeader, emailID int64, mimeType string) 
 
 	var attachment database.PieceJointe
 
-	src, err := file.Open()
+	src, err := file.Open() // Ouvrir le fichier téléchargé pour lecture
 	if err != nil {
-		return attachment, err
+		return attachment, fmt.Errorf("ouverture du fichier %q impossible : %w", file.Filename, err)
 	}
 	defer src.Close()
 
-	// Générer un nom unique.
+	// Générer un nom unique.yyy
 	randomBytes := make([]byte, 16)
 
 	if _, err := rand.Read(randomBytes); err != nil {

@@ -19,6 +19,8 @@ const (
 func sendWithAttempts(db *gorm.DB,
 	emailRecord *database.Email,
 	smtpClient *SMTPClient,
+	cc []string,
+	bcc []string,
 	attachments []database.PieceJointe) (
 	sendErr error,
 	attemptErr error) {
@@ -55,6 +57,8 @@ func sendWithAttempts(db *gorm.DB,
 		// Envoyer l'email en utilisant le client SMTP et enregistrer le résultat de la tentative
 		sendErr := smtpClient.SendEmail(
 			emailRecord.Destinataire,
+			cc,
+			bcc,
 			emailRecord.Objet,
 			emailRecord.Message,
 			emailRecord.TypeContenu,

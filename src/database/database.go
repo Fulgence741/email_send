@@ -99,7 +99,9 @@ func (Email) TableName() string {
 
 // CreateEmailDTO valide les données nécessaires à l'envoi d'un email.
 type CreateEmailDTO struct {
-	Destinataire []string `form:"destinataire" json:"destinataire" binding:"required,min=1,dive,required,email"` // Validation pour chaque destinataire
+	Destinataire []string `form:"destinataire" json:"destinataire" binding:"required,min=1,dive,required,email"`
+	Cc           []string `form:"cc" json:"cc" binding:"omitempty,dive,email"`
+	Bcc          []string `form:"bcc" json:"bcc" binding:"omitempty,dive,email"`
 	Objet        string   `form:"objet" json:"objet" binding:"required"`
 	Message      string   `form:"message" json:"message" binding:"required"`
 	TypeContenu  string   `form:"type_contenu" json:"type_contenu" binding:"omitempty,oneof=TEXT HTML"`

@@ -75,9 +75,14 @@ func (request *mimeLineWriter) Write(data []byte) (int, error) {
 }
 
 // Fonction pour construire un email
-func buildMIMEMessage(from *mail.Address, recipients []*mail.Address,
-	subject, body, contentType string, attachments []database.PieceJointe) ([]byte, error) {
-	if from == nil || len(recipients) == 0 {
+func buildMIMEMessage(from *mail.Address,
+	destinataires []*mail.Address,
+	cc []*mail.Address,
+	subject,
+	body,
+	contentType string,
+	attachments []database.PieceJointe) ([]byte, error) {
+	if from == nil || len(destinataires) == 0 {
 		return nil, fmt.Errorf("expéditeur ou destinataire absent")
 	}
 
@@ -103,8 +108,25 @@ func buildMIMEMessage(from *mail.Address, recipients []*mail.Address,
 	// Stockage progressif des données
 	var message bytes.Buffer
 
-	fmt.Fprintf(&message, "From: %s\r\n", from.String())                              // Ajout de l'expéditeur
-	fmt.Fprintf(&message, "To: %s\r\n", recipients[0].String())                       // Ajout du destinataire
+	fmt.Fprintf(&message, "From: %s\r\n", from.String()) // Ajout de l'expéditeur
+	toAddresses := make([]string, len(destinataires))    // Préparer les adresses des destinataires pour l'en-tête "To"
+
+	// Construire l'en-tête "To" avec les adresses des destinataires
+	for i, recipient := range destinataires {
+		toAddresses[i] = recipient.String()
+	}
+
+	// Ajouter l'en-tête "To" avec les adresses des destinataires
+	fmt.Fprintf(&message, "To: %s\r\n", strings.Join(toAddresses, ", "))
+	if len(cc) > 0 {
+		// Ajouter l'en-tête "Cc" si des destinataires en copie sont présents
+		ccAddresses := make([]string, len(cc))
+		for i, recipient := range cc {
+			ccAddresses[i] = recipient.String()
+		}
+		fmt.Fprintf(&message, "Cc: %s\r\n", strings.Join(ccAddresses, ", "))
+	}
+	// Ajouter l'en-tête "Subject" avec l'objet de l'email
 	fmt.Fprintf(&message, "Subject: %s\r\n", mime.QEncoding.Encode("UTF-8", subject)) // Ajout de l'objet
 
 	message.WriteString("MIME-Version: 1.0\r\n") // La version utilisée

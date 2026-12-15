@@ -26,7 +26,14 @@ func NewSMTPClient(cfg *setting.Config) *SMTPClient {
 }
 
 // SendEmail envoie un email en utilisant la configuration SMTP du client.
-func (client *SMTPClient) SendEmail(destinataire []string, subject, body, contentType string, attachments []database.PieceJointe) error {
+func (client *SMTPClient) SendEmail(
+	destinataire []string,
+	cc []string,
+	bcc []string,
+	subject,
+	body,
+	contentType string,
+	attachments []database.PieceJointe) error {
 
 	// Vérifier la configuration
 	if client == nil || client.Configuration == nil {
@@ -69,6 +76,26 @@ func (client *SMTPClient) SendEmail(destinataire []string, subject, body, conten
 		}
 		recipients = append(recipients, recipient)
 	}
+	ccRecipients := make([]*mail.Address, 0, len(cc))
+	for _, address := range cc {
+		recipient, err := mail.ParseAddress(address)
+		if err != nil {
+			return fmt.Errorf("adresse en copie invalide : %w", err)
+		}
+		ccRecipients = append(ccRecipients, recipient)
+	}
+
+	// vérifier les addresses destinataires en copie cachée
+	bccRecipients := make([]*mail.Address, 0, len(bcc))
+	for _, address := range bcc {
+		recipient, err := mail.ParseAddress(address)
+		if err != nil {
+			return fmt.Errorf("adresse en copie cachée invalide : %w", err)
+		}
+		// Ajouter les destinataires en copie cachée à la liste des destinataires pour l'envoi SMTP
+		bccRecipients = append(bccRecipients, recipient)
+	}
+
 	// Vérifier l'objet de l'email contre les injections d'en-têtes
 	if strings.ContainsAny(subject, "\r\n") {
 		return fmt.Errorf("objet email invalide")
@@ -81,7 +108,8 @@ func (client *SMTPClient) SendEmail(destinataire []string, subject, body, conten
 		return fmt.Errorf("type de contenu invalide : TEXT ou HTML attendu")
 	}
 
-	message, err := buildMIMEMessage(from, recipients, subject, body, contentType, attachments)
+	// Construire le message MIME
+	message, err := buildMIMEMessage(from, recipients, ccRecipients, subject, body, contentType, attachments)
 	if err != nil {
 		return fmt.Errorf("construction du message impossible : %w", err)
 	}
@@ -147,9 +175,12 @@ func (client *SMTPClient) SendEmail(destinataire []string, subject, body, conten
 		return fmt.Errorf("erreur définition expéditeur : %w", err)
 	}
 
-	// Définir le destinataire
-	if err := smtpConnection.Rcpt(recipients[0].Address); err != nil {
-		return fmt.Errorf("erreur définition destinataire : %w", err)
+	// Ajouter tous les destinataires à l'enveloppe SMTP, y compris les adresses en copie.
+	allRecipients := append(append(recipients, ccRecipients...), bccRecipients...)
+	for _, recipient := range allRecipients {
+		if err := smtpConnection.Rcpt(recipient.Address); err != nil {
+			return fmt.Errorf("erreur définition du destinataire %q : %w", recipient.Address, err)
+		}
 	}
 
 	// Préparer l'envoi du message
