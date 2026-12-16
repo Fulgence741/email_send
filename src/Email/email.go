@@ -26,9 +26,11 @@ import (
 
 // constantes pour les statuts des emails et des pièces jointes
 const (
-	emailSending = "SENDING" // Statut de l'email en cours d'envoi
-	emailSent    = "SENT"    // Statut de l'email envoyé avec succès
-	emailFailed  = "FAILED"  // Statut de l'email ayant échoué à l'envoi
+	emailPending    = "PENDING"    // Statut de l'email en attente de traitement
+	emailProcessing = "PROCESSING" // Statut de l'email en cours de traitement
+	emailSent       = "SENT"       // Statut de l'email envoyé avec succès
+	emailRetry      = "RETRY"      // Statut de l'email en attente de nouvelle tentative
+	emailFailed     = "FAILED"     // Statut de l'email ayant échoué à l'envoi
 
 	uploadDir      = "storage/uploads" // Répertoire pour stocker les fichiers téléchargés
 	maxFileSize    = 10 * 1024 * 1024  // 10 Mo
@@ -38,7 +40,7 @@ const (
 )
 
 // AddEmailHandler crée un email avec ses pièces jointes et lance son envoi.
-func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
+func AddEmailHandler(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 
 		// Limiter la taille de la requête.
@@ -164,11 +166,13 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 			IDApplication:       applicationID,
 			Destinataire:        pq.StringArray(dto.Destinataire),
 			Objet:               dto.Objet,
+			Cc:                  pq.StringArray(dto.Cc),
+			Bcc:                 pq.StringArray(dto.Bcc),
 			Message:             dto.Message,
 			TypeContenu:         dto.TypeContenu,
-			Statut:              emailSending,
-			NombreMaxTentatives: 2,
-			DelaiRetrySecondes:  5,
+			Statut:              emailPending,
+			NombreMaxTentatives: 3,
+			DelaiRetrySecondes:  15,
 			DateCreation:        now,
 			DateDebutTraitement: &now,
 		}
@@ -227,87 +231,15 @@ func AddEmailHandler(db *gorm.DB, smtpClient *SMTPClient) gin.HandlerFunc {
 			})
 			return
 		}
-
-		// Envoyer l'email.
-		sendErr, attemptErr := sendWithAttempts(db, &emailRecord, smtpClient, dto.Cc, dto.Bcc, attachments)
-
-		// Si une erreur s'est produite lors de l'enregistrement d'une tentative, elle est prioritaire sur l'erreur d'envoi.
-		if attemptErr != nil {
-			sendErr = attemptErr
-		}
-
-		// Enregistrer le résultat de l'envoi.
-		finishedAt := time.Now().UTC()
-
-		// Préparer les mises à jour pour l'email après l'envoi.
-		updates := map[string]interface{}{
-			"date_fin_traitement":      finishedAt,
-			"date_prochaine_tentative": nil,
-		}
-
-		// Mettre à jour le statut et le message d'erreur en fonction du résultat de l'envoi.
-		if sendErr != nil {
-			message := sendErr.Error()
-			updates["statut"] = emailFailed
-			updates["message_erreur"] = message
-		} else {
-			updates["statut"] = emailSent
-			updates["message_erreur"] = nil
-		}
-
-		// Mettre à jour l'email dans la base de données avec le résultat de l'envoi.
-		if err := db.Model(&emailRecord).Updates(updates).Error; err != nil {
-			log.Printf("Erreur mise à jour email: %v", err)
-
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"success": false,
-				"message": "L'envoi a été tenté, mais le résultat n'a pas pu être enregistré.",
-			})
-			return
-		}
-
-		// Mettre à jour l'objet emailRecord avec les nouvelles valeurs
-		emailRecord.DateFinTraitement = &finishedAt
-		emailRecord.DateProchaineTentative = nil
-
-		if sendErr != nil {
-			message := sendErr.Error()
-			emailRecord.Statut = emailFailed
-			emailRecord.MessageErreur = &message
-
-			// Retourner une réponse d'erreur si l'envoi a échoué.
-			if attemptErr != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{
-					"success": false,
-					"message": "Erreur lors de l'enregistrement d'une tentative.",
-					"data":    emailRecord,
-				})
-				return
-			}
-
-			// Retourner une réponse d'erreur si l'envoi a échoué.
-			c.JSON(http.StatusBadGateway, gin.H{
-				"success": false,
-				"message": "L'envoi de l'email a échoué.",
-				"data": gin.H{
-					"email":          emailRecord,
-					"pieces_jointes": pieceJointeResponses(attachments),
-				},
-			})
-			return
-		}
-
-		// Mettre à jour le statut de l'email en "SENT" et supprimer le message d'erreur
-		emailRecord.Statut = emailSent
-		emailRecord.MessageErreur = nil
-
-		c.JSON(http.StatusCreated, gin.H{
-			"success": true,
-			"message": "Email envoyé avec succès.",
+		c.JSON(http.StatusAccepted, gin.H{
+			"succes":  true,
+			"message": "email enregistré et en attente d'envoie",
 			"data": gin.H{
-				"email":          emailRecord,
-				"pieces_jointes": pieceJointeResponses(attachments),
+				"id_email": emailRecord.IDEmail,
+				"status":   emailRecord.Statut,
 			},
+
+			"pieces_jointes": pieceJointeResponses(attachments),
 		})
 	}
 }

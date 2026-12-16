@@ -81,6 +81,8 @@ type Email struct {
 	IDApplication          int64          `gorm:"column:id_application;not null" json:"id_application"`
 	Destinataire           pq.StringArray `gorm:"type:text[];column:destinataire;not null" json:"destinataire"`
 	Objet                  string         `gorm:"column:objet;not null" json:"objet"`
+	Cc                     pq.StringArray `gorm:"type:text[];column:cc" json:"cc"`
+	Bcc                    pq.StringArray `gorm:"type:text[];column:bcc" json:"bcc"`
 	Message                string         `gorm:"column:message;not null" json:"message"`
 	TypeContenu            string         `gorm:"column:type_contenu;not null" json:"type_contenu"`
 	Statut                 string         `gorm:"column:statut;not null" json:"statut"`

@@ -15,70 +15,96 @@ const (
 	attemptFailure = "ECHEC"
 )
 
-// sendWithAttempts envoie l'email et conserve le résultat de chaque tentative.
-func sendWithAttempts(db *gorm.DB,
+// sendWithAttempts effectue une seule tentative d'envoi  et conserve son résultat dans la base de données.
+func sendWithAttempts(
+	db *gorm.DB,
 	emailRecord *database.Email,
 	smtpClient *SMTPClient,
-	cc []string,
-	bcc []string,
-	attachments []database.PieceJointe) (
-	sendErr error,
-	attemptErr error) {
-	if emailRecord.NombreMaxTentatives < 1 {
-		return nil, fmt.Errorf("le nombre de tentatives doit être supérieur à zéro")
-	}
-	// Vérifier que le délai entre les tentatives n'est pas négatif
-	if emailRecord.DelaiRetrySecondes < 0 {
-		return nil, fmt.Errorf("le délai entre les tentatives ne peut pas être négatif")
-	}
-	// Boucle pour envoyer l'email jusqu'à ce qu'il réussisse ou que le nombre maximum de tentatives soit atteint
-	var lastSendErr error
-	for numero := 1; numero <= emailRecord.NombreMaxTentatives; numero++ {
-		// Si ce n'est pas la première tentative, attendre le délai spécifié avant de réessayer
-		if numero > 1 {
-			nextAttempt := time.Now().UTC().Add(time.Duration(emailRecord.DelaiRetrySecondes) * time.Second)
-			if err := db.Model(emailRecord).Update("date_prochaine_tentative", nextAttempt).Error; err != nil {
-				return nil, fmt.Errorf("impossible d'enregistrer la prochaine tentative: %w", err)
-			}
-			time.Sleep(time.Until(nextAttempt)) // Attendre jusqu'à la prochaine tentative
-		}
+	attachments []database.PieceJointe,
+) (error, error) {
 
-		// Créer un enregistrement de tentative d'envoi dans la base de données
-		attempt := database.Envoie{
-			IDEmail:         emailRecord.IDEmail,
-			NumeroTentative: numero,
-			DateTentative:   time.Now().UTC(),
-			Statut:          attemptRunning,
-		}
-		// Enregistrer la tentative dans la base de données
-		if err := db.Create(&attempt).Error; err != nil {
-			return nil, fmt.Errorf("impossible de créer la tentative %d: %w", numero, err)
-		}
-		// Envoyer l'email en utilisant le client SMTP et enregistrer le résultat de la tentative
-		sendErr := smtpClient.SendEmail(
-			emailRecord.Destinataire,
-			cc,
-			bcc,
-			emailRecord.Objet,
-			emailRecord.Message,
-			emailRecord.TypeContenu,
-			attachments,
-		)
-		// Mettre à jour le statut de la tentative en fonction du résultat de l'envoi
-		attemptUpdates := map[string]interface{}{"statut": attemptSuccess}
-		if sendErr != nil {
-			attemptUpdates["statut"] = attemptFailure
-			attemptUpdates["message_erreur"] = sendErr.Error()
-			lastSendErr = sendErr
-		}
-		// Enregistrer le résultat de la tentative dans la base de données
-		if err := db.Model(&attempt).Updates(attemptUpdates).Error; err != nil {
-			return nil, fmt.Errorf("impossible d'enregistrer le résultat de la tentative %d: %w", numero, err)
-		}
-		if sendErr == nil {
-			return nil, nil
-		}
+	if db == nil {
+		return nil, fmt.Errorf("base de données absente")
 	}
-	// Retourner la dernière erreur d'envoi si toutes les tentatives ont échoué
-	return lastSendErr, nil
+
+	if emailRecord == nil {
+		return nil, fmt.Errorf("email absent")
+	}
+
+	if smtpClient == nil {
+		return nil, fmt.Errorf("client SMTP absent")
+	}
+
+	if emailRecord.NombreMaxTentatives < 1 {
+		return nil, fmt.Errorf("le nombre maximum de tentatives doit être supérieur à zéro")
+	}
+
+	// Récupérer le numéro de la prochaine tentative.
+	var nombreTentatives int64
+
+	if err := db.Model(&database.Envoie{}).
+		Where("id_email = ?", emailRecord.IDEmail).
+		Count(&nombreTentatives).Error; err != nil {
+
+		return nil, fmt.Errorf(
+			"impossible de compter les tentatives : %w",
+			err,
+		)
+	}
+
+	if nombreTentatives >= int64(emailRecord.NombreMaxTentatives) {
+		return nil, fmt.Errorf("nombre maximum de tentatives atteint")
+	}
+
+	numero := int(nombreTentatives) + 1
+
+	// Créer l'enregistrement de tentative.
+	attempt := database.Envoie{
+		IDEmail:         emailRecord.IDEmail,
+		NumeroTentative: numero,
+		DateTentative:   time.Now().UTC(),
+		Statut:          attemptRunning,
+	}
+
+	if err := db.Create(&attempt).Error; err != nil {
+		return nil, fmt.Errorf(
+			"impossible de créer la tentative %d : %w",
+			numero,
+			err,
+		)
+	}
+
+	// Effectuer une seule tentative SMTP.
+	sendErr := smtpClient.SendEmail(
+		emailRecord.Destinataire,
+		emailRecord.Cc,
+		emailRecord.Bcc,
+		emailRecord.Objet,
+		emailRecord.Message,
+		emailRecord.TypeContenu,
+		attachments,
+	)
+
+	// Préparer le résultat de la tentative.
+	updates := map[string]interface{}{}
+
+	if sendErr != nil {
+		updates["statut"] = attemptFailure
+		updates["message_erreur"] = sendErr.Error()
+	} else {
+		updates["statut"] = attemptSuccess
+		updates["message_erreur"] = nil
+	}
+
+	// Enregistrer le résultat.
+	if err := db.Model(&attempt).Updates(updates).Error; err != nil {
+		return sendErr, fmt.Errorf(
+			"impossible d'enregistrer le résultat de la tentative %d : %w",
+			numero,
+			err,
+		)
+	}
+
+	return sendErr, nil
+
 }
