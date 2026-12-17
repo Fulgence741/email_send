@@ -2,6 +2,7 @@ package email
 
 import (
 	"archive/zip"
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -26,11 +27,7 @@ import (
 
 // constantes pour les statuts des emails et des pièces jointes
 const (
-	emailPending    = "PENDING"    // Statut de l'email en attente de traitement
-	emailProcessing = "PROCESSING" // Statut de l'email en cours de traitement
-	emailSent       = "SENT"       // Statut de l'email envoyé avec succès
-	emailRetry      = "RETRY"      // Statut de l'email en attente de nouvelle tentative
-	emailFailed     = "FAILED"     // Statut de l'email ayant échoué à l'envoi
+	emailPending = "PENDING" // Statut de l'email en attente de traitement.
 
 	uploadDir      = "storage/uploads" // Répertoire pour stocker les fichiers téléchargés
 	maxFileSize    = 10 * 1024 * 1024  // 10 Mo
@@ -174,7 +171,7 @@ func AddEmailHandler(db *gorm.DB) gin.HandlerFunc {
 			NombreMaxTentatives: 3,
 			DelaiRetrySecondes:  15,
 			DateCreation:        now,
-			DateDebutTraitement: &now,
+			DateDebutTraitement: nil,
 		}
 
 		// Préparer les pièces jointes et enregistrer l'email et les pièces jointes dans la base de données.
@@ -280,11 +277,15 @@ func attachmentMIMEType(file *multipart.FileHeader, filename string) (string, er
 	}
 	defer src.Close() // Assurer la fermeture du fichier après la lecture
 
-	// Vérifier le type  en fonction de l'extension et du contenu du fichier.
-	buffer := make([]byte, 512)
-	n, readErr := io.ReadFull(src, buffer)
-	if readErr != nil && readErr != io.EOF && readErr != io.ErrUnexpectedEOF {
+	// Lire le contenu une seule fois pour vérifier sa signature.
+	content, readErr := io.ReadAll(src)
+	if readErr != nil {
 		return "", fmt.Errorf("impossible de lire le fichier %q", filename)
+	}
+	n := len(content)
+	buffer := content
+	if n > 512 {
+		buffer = content[:512]
 	}
 	// Détecter le type  du fichier en fonction de son contenu.
 	detectedType := http.DetectContentType(buffer[:n])
@@ -311,7 +312,7 @@ func attachmentMIMEType(file *multipart.FileHeader, filename string) (string, er
 			return "application/vnd.ms-excel", nil
 		} // Vérifier si le fichier est un fichier Excel (XLSX)
 	case ".xlsx":
-		archive, err := zip.NewReader(src, file.Size)
+		archive, err := zip.NewReader(bytes.NewReader(content), int64(len(content)))
 		if err == nil {
 			hasContentTypes := false
 			hasWorkbook := false
@@ -337,7 +338,7 @@ func attachmentMIMEType(file *multipart.FileHeader, filename string) (string, er
 
 		// Vérifier si le fichier est un fichier Word (DOCX)
 	case ".docx":
-		archive, err := zip.NewReader(src, file.Size)
+		archive, err := zip.NewReader(bytes.NewReader(content), int64(len(content)))
 		if err == nil {
 			hasContentTypes := false
 			hasDocument := false

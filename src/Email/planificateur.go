@@ -21,20 +21,23 @@ const (
 )
 
 // configurationPlanificateur contient les paramètres de configuration du planificateur d'envoi d'emails.
-type configurationPlanificateur struct{ Intervalle time.Duration }
+// PlanificateurConfig contient les paramètres publics du planificateur.
+type PlanificateurConfig struct {
+	Intervalle time.Duration
+}
 
 // Planificateur contient les dépendances nécessaires  au traitement automatique des emails.
 type Planificateur struct {
 	db         *gorm.DB
 	smtpClient *SMTPClient
-	config     configurationPlanificateur
+	config     PlanificateurConfig
 }
 
 // NewPlanificateur prépare le planificateur sans le démarrer.
 func NewPlanificateur(
 	db *gorm.DB,
 	smtpClient *SMTPClient,
-	config configurationPlanificateur) (*Planificateur, error) {
+	config PlanificateurConfig) (*Planificateur, error) {
 
 	if db == nil {
 		return nil, fmt.Errorf("base de données absente")
@@ -230,8 +233,91 @@ func (p *Planificateur) reserverEmail(ctx context.Context) (*database.Email, err
 
 // traiterEmail sera responsable de l'envoi SMTP et de l'enregistrement du résultat dans PostgreSQL.
 func (p *Planificateur) traiterEmail(ctx context.Context, emailRecord *database.Email) error {
+	// Charger les pièces jointes avant la tentative SMTP.
+	attachments, err := p.chargerPiecesJointes(ctx, emailRecord.IDEmail)
+	if err != nil {
+		return err
+	}
 
-	return fmt.Errorf("traitement individuel d'un email à implémenter")
+	// Effectuer une tentative SMTP et enregistrer son résultat.
+	sendErr, err := sendWithAttempts(p.db.WithContext(ctx), emailRecord, p.smtpClient, attachments)
+	if err != nil {
+		// Une erreur technique de suivi ne doit pas écraser l'échec SMTP.
+		if sendErr != nil {
+			return fmt.Errorf("%v; erreur de suivi: %w", sendErr, err)
+		}
+		return err
+	}
+
+	now := time.Now().UTC()
+
+	// Compter les tentatives réellement enregistrées pour décider du prochain état.
+	var attempts int64
+	if err := p.db.WithContext(ctx).
+		Model(&database.Envoie{}).
+		Where("id_email = ?", emailRecord.IDEmail).
+		Count(&attempts).Error; err != nil {
+		return fmt.Errorf("impossible de compter les tentatives de l'email %d: %w", emailRecord.IDEmail, err)
+	}
+
+	if sendErr == nil {
+		// Le dernier cycle marquant l'email comme envoyé met fin aux retry.
+		updates := map[string]interface{}{
+			"statut":                   statusEmailSent,
+			"date_fin_traitement":      now,
+			"date_prochaine_tentative": nil,
+			"message_erreur":           nil,
+		}
+		if err := p.db.WithContext(ctx).
+			Model(&database.Email{}).
+			Where("id_email = ? AND statut = ?", emailRecord.IDEmail, statusEmailProcessing).
+			Updates(updates).Error; err != nil {
+			return fmt.Errorf("impossible de confirmer l'envoi de l'email %d: %w", emailRecord.IDEmail, err)
+		}
+		log.Printf("Email %d envoyé avec succès.", emailRecord.IDEmail)
+		return nil
+	}
+
+	// Une erreur définitive est enregistrée seulement après toutes les tentatives.
+	if attempts >= int64(emailRecord.NombreMaxTentatives) {
+		updates := map[string]interface{}{
+			"statut":                   statusEmailFailed,
+			"date_fin_traitement":      now,
+			"date_prochaine_tentative": nil,
+			"message_erreur":           sendErr.Error(),
+		}
+		if err := p.db.WithContext(ctx).
+			Model(&database.Email{}).
+			Where("id_email = ? AND statut = ?", emailRecord.IDEmail, statusEmailProcessing).
+			Updates(updates).Error; err != nil {
+			return fmt.Errorf("impossible d'enregistrer l'échec final de l'email %d: %w", emailRecord.IDEmail, err)
+		}
+		log.Printf("Email %d définitivement en échec : %v", emailRecord.IDEmail, sendErr)
+		return nil
+	}
+
+	// Programmer la prochaine tentative avec le délai associé à l'email.
+	nextAttempt := now.Add(time.Duration(emailRecord.DelaiRetrySecondes) * time.Second)
+	updates := map[string]interface{}{
+		"statut":                   statusEmailRetry,
+		"date_fin_traitement":      nil,
+		"date_prochaine_tentative": nextAttempt,
+		"message_erreur":           sendErr.Error(),
+	}
+	if err := p.db.WithContext(ctx).
+		Model(&database.Email{}).
+		Where("id_email = ? AND statut = ?", emailRecord.IDEmail, statusEmailProcessing).
+		Updates(updates).Error; err != nil {
+		return fmt.Errorf("impossible de programmer le retry de l'email %d: %w", emailRecord.IDEmail, err)
+	}
+
+	log.Printf(
+		"Email %d en attente d'une nouvelle tentative à %s : %v",
+		emailRecord.IDEmail,
+		nextAttempt.Format(time.RFC3339),
+		sendErr,
+	)
+	return nil
 
 }
 

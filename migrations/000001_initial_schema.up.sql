@@ -14,7 +14,9 @@ CREATE TABLE applications (
 CREATE TABLE emails (
     id_email BIGINT GENERATED ALWAYS AS IDENTITY,
     id_application BIGINT NOT NULL,
-    destinataire VARCHAR(255) NOT NULL,
+    destinataire TEXT[] NOT NULL,
+    cc TEXT[] NOT NULL DEFAULT '{}',
+    bcc TEXT[] NOT NULL DEFAULT '{}',
     objet VARCHAR(255) NOT NULL,
     message TEXT NOT NULL,
     type_contenu VARCHAR(10) NOT NULL DEFAULT 'HTML',
@@ -33,7 +35,7 @@ CREATE TABLE emails (
         ON UPDATE RESTRICT
         ON DELETE RESTRICT,
     CONSTRAINT chk_emails_statut
-        CHECK (statut IN ('PENDING', 'SENDING', 'SENT', 'FAILED')),
+        CHECK (statut IN ('PENDING', 'PROCESSING', 'RETRY', 'SENT', 'FAILED')),
     CONSTRAINT chk_emails_type_contenu
         CHECK (type_contenu IN ('TEXT', 'HTML')),
     CONSTRAINT chk_emails_nombre_max_tentatives

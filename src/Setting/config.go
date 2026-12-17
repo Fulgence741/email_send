@@ -12,9 +12,10 @@ import (
 )
 
 type Config struct {
-	AppName string
-	AppEnv  string
-	AppPort int
+	AppName                  string
+	AppEnv                   string
+	AppPort                  int
+	SchedulerIntervalSeconds int
 
 	DBHost     string
 	DBPort     int
@@ -69,6 +70,12 @@ func LoadConfig() (*Config, error) {
 		return nil, err
 	}
 
+	// Récupérer l'intervalle de passage du planificateur.
+	schedulerInterval, err := getIntEnv("SCHEDULER_INTERVAL_SECONDS", "10")
+	if err != nil {
+		return nil, err
+	}
+
 	// Récupérer la configuration TLS SMTP
 	smtpTLS, err := strconv.ParseBool(getEnv("SMTP_TLS", "true"))
 	if err != nil {
@@ -78,9 +85,10 @@ func LoadConfig() (*Config, error) {
 	// Construire la configuration
 	cfg := &Config{
 		// application
-		AppName: getEnv("APP_NAME", "email-send-API"),
-		AppEnv:  getEnv("APP_ENV", "development"),
-		AppPort: appPort,
+		AppName:                  getEnv("APP_NAME", "email-send-API"),
+		AppEnv:                   getEnv("APP_ENV", "development"),
+		AppPort:                  appPort,
+		SchedulerIntervalSeconds: schedulerInterval,
 
 		// base de donnée
 		DBHost:     getEnv("DB_HOST", "localhost"),
@@ -130,6 +138,10 @@ func (cfg *Config) Validate() error {
 	// Application
 	if cfg.AppPort < 1 || cfg.AppPort > 65535 {
 		return fmt.Errorf("APP_PORT invalide")
+	}
+	// Planificateur
+	if cfg.SchedulerIntervalSeconds < 1 {
+		return fmt.Errorf("SCHEDULER_INTERVAL_SECONDS doit être supérieur à zéro")
 	}
 	// Base de données
 	if cfg.DBPort < 1 || cfg.DBPort > 65535 {

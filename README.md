@@ -25,14 +25,14 @@ de la réponse n'est affichée qu'à la création ; conservez-la pour l'authenti
   5 fichiers PDF, GIF, PNG, JPEG, XLS ou XLSX sont acceptés, de 10 Mio chacun
   et 25 Mio au total. Le contenu doit correspondre à l'extension ; les fichiers
   XLSX sont vérifiés comme classeurs Office Open XML. En cas d'échec SMTP,
-  l'envoi est réessayé jusqu'à deux fois au total, avec un délai de 5 secondes
+  l'envoi est réessayé jusqu'à trois tentatives au total, avec un délai de 60 secondes
   entre les tentatives. Le champ facultatif `cc` accepte une liste d'adresses
   en copie : elles sont ajoutées aux en-têtes et aux destinataires SMTP, mais
   ne sont pas enregistrées en base de données.
 - `POST /v1/emails/liste`
  consulte uniquement les emails de l'application identifiée par `X-API-Key`.
-  Chaque email inclut son statut d'envoi (`SENDING`, `SENT` ou `FAILED`).
-- `GET /v1/emails/tentatives`
+  Chaque email inclut son statut d'envoi (`PENDING`, `PROCESSING`, `RETRY`, `SENT` ou `FAILED`).
+- `POST /v1/emails/tentatives`
  retourne toutes les tentatives des emails de l'application identifiée par `X-API-Key`. 
  Chaque tentative indique son `id_email` ; aucune identité d'email n'est à fournir dans la requête.
 

@@ -1,8 +1,12 @@
 package main
 
 import (
+	"context"
 	"log"
+	"os"
+	"os/signal"
 	"strconv"
+	"syscall"
 	"time"
 
 	email "email-send-API/src/Email"
@@ -17,6 +21,7 @@ import (
 )
 
 func main() {
+	// Charger la configuration avant toute initialisation.
 
 	// Charger la configuration.
 	cfg, err := setting.LoadConfig()
@@ -93,6 +98,29 @@ func main() {
 		appLimiter,
 	)
 
+	// Préparer le planificateur d'envoi avec l'intervalle configuré.
+	planificateur, err := email.NewPlanificateur(
+		db,
+		smtpClient,
+		email.PlanificateurConfig{
+			Intervalle: time.Duration(cfg.SchedulerIntervalSeconds) * time.Second,
+		},
+	)
+	if err != nil {
+		log.Fatal("Erreur initialisation planificateur :", err)
+	}
+
+	// Écouter les signaux d'arrêt pour arrêter proprement le serveur et le planificateur.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// Lancer le planificateur dans une goroutine indépendante du serveur HTTP.
+	go func() {
+		if err := planificateur.Demarrer(ctx); err != nil {
+			log.Printf("Erreur du planificateur d'emails : %v", err)
+		}
+	}()
+
 	// Démarrer le serveur.
 	server := &http.Server{
 		Addr:              ":" + strconv.Itoa(cfg.AppPort), // Port du serveur.
@@ -103,9 +131,25 @@ func main() {
 		IdleTimeout:       60 * time.Second,                // Délai d'attente pour les connexions inactives.
 	}
 
-	// Démarrer le serveur HTTP.
-	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		log.Fatal(err)
+	// Démarrer le serveur HTTP dans une goroutine.
+	serverErrors := make(chan error, 1)
+	go func() {
+		serverErrors <- server.ListenAndServe()
+	}()
+
+	// Attendre soit une erreur serveur, soit un signal d'arrêt.
+	select {
+	case err := <-serverErrors:
+		if err != nil && err != http.ErrServerClosed {
+			log.Fatal(err)
+		}
+	case <-ctx.Done():
+		// Arrêter les nouvelles connexions avec un délai raisonnable.
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			log.Printf("Arrêt HTTP forcé : %v", err)
+		}
 	}
 
 }
