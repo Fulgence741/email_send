@@ -20,7 +20,6 @@ const (
 	statusEmailFailed     = "FAILED"
 )
 
-// configurationPlanificateur contient les paramètres de configuration du planificateur d'envoi d'emails.
 // PlanificateurConfig contient les paramètres publics du planificateur.
 type PlanificateurConfig struct {
 	Intervalle time.Duration

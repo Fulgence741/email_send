@@ -71,7 +71,7 @@ func LoadConfig() (*Config, error) {
 	}
 
 	// Récupérer l'intervalle de passage du planificateur.
-	schedulerInterval, err := getIntEnv("SCHEDULER_INTERVAL_SECONDS", "10")
+	schedulerInterval, err := getIntEnv("SCHEDULER_INTERVAL_SECONDS", "5")
 	if err != nil {
 		return nil, err
 	}
