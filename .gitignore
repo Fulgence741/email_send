@@ -1,5 +1,6 @@
 # Variables d'environnement
 .env
+.env_test
 .env.*
 !.env.example
 
@@ -23,3 +24,7 @@ uploads/
 
 # k6 test
 *.js
+
+# fichier test
+
+*.lua

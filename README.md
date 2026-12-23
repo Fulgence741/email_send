@@ -7,7 +7,14 @@
 - `src/database/database.go` regroupe la connexion GORM, les modèles et les DTO.
 - `src/Email` contient les routes, les handlers et l'envoi SMTP.
 - `migrations` contient le schéma de la base de données.
-- `.env` contient la configuration locale et son modèle.
+- `.env` contient la configuration de production ou de développement.
+- `.env_test` contient la configuration locale destinée aux tests et est ignoré par Git.
+
+## Configuration des environnements
+
+Sans configuration explicite, l'application charge `.env`. Lorsque `APP_ENV=test`,
+elle charge ensuite `.env_test`, dont les valeurs remplacent celles de `.env`.
+Vous pouvez aussi forcer un fichier avec `ENV_FILE=.env_test`.
 
 ## Routes
 

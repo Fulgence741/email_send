@@ -55,8 +55,14 @@ func (client *SMTPClient) SendEmail(
 	}
 
 	// Vérifier les identifiants SMTP
-	if strings.TrimSpace(cfg.SMTPUser) == "" || cfg.SMTPPassword == "" {
+	/* if strings.TrimSpace(cfg.SMTPUser) == "" || cfg.SMTPPassword == "" {
 		return fmt.Errorf("identifiants SMTP manquants")
+	} */
+
+	if cfg.AppEnv != "test" {
+		if cfg.SMTPUser == "" || cfg.SMTPPassword == "" {
+			return fmt.Errorf("identifiants SMTP manquants")
+		}
 	}
 
 	// Vérifier l'adresse expéditeur
@@ -139,35 +145,48 @@ func (client *SMTPClient) SendEmail(
 
 	defer smtpConnection.Close()
 
-	// Configurer TLS
-	tlsConfig := &tls.Config{
-		ServerName: host,
-		MinVersion: tls.VersionTLS12,
-	}
-	// Vérifier si le serveur supporte STARTTLS
-	if !cfg.SMTPTLS {
-		return fmt.Errorf("une connexion TLS est obligatoire")
-	}
-	ok, _ := smtpConnection.Extension("STARTTLS")
+	// Configurer TLS uniquement si activé
+	if cfg.SMTPTLS {
 
-	if !ok {
-		return fmt.Errorf("STARTTLS non supporté par le serveur SMTP")
-	}
+		tlsConfig := &tls.Config{
+			ServerName: host,
+			MinVersion: tls.VersionTLS12,
+		}
 
-	if err := smtpConnection.StartTLS(tlsConfig); err != nil {
-		return fmt.Errorf("échec de l'activation de TLS : %w", err)
+		// Vérifier si le serveur supporte STARTTLS
+		ok, _ := smtpConnection.Extension("STARTTLS")
+
+		if !ok {
+			return fmt.Errorf("STARTTLS non supporté par le serveur SMTP")
+		}
+
+		// Activer STARTTLS
+		if err := smtpConnection.StartTLS(tlsConfig); err != nil {
+			return fmt.Errorf("échec de l'activation de TLS : %w", err)
+		}
 	}
 
 	// Authentification SMTP
-	auth := smtp.PlainAuth(
-		"",
-		cfg.SMTPUser,
-		cfg.SMTPPassword,
-		host,
-	)
+	var auth smtp.Auth
 
-	if err := smtpConnection.Auth(auth); err != nil {
+	if cfg.SMTPUser != "" && cfg.SMTPPassword != "" {
+		auth = smtp.PlainAuth(
+			"",
+			cfg.SMTPUser,
+			cfg.SMTPPassword,
+			host,
+		)
+	}
+
+	/* if err := smtpConnection.Auth(auth); err != nil {
 		return fmt.Errorf("erreur authentification SMTP : %w", err)
+	} */
+
+	// Authentification SMTP uniquement si les identifiants sont renseignés
+	if auth != nil {
+		if err := smtpConnection.Auth(auth); err != nil {
+			return fmt.Errorf("erreur authentification SMTP : %w", err)
+		}
 	}
 
 	// Définir l'expéditeur

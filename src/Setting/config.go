@@ -43,10 +43,8 @@ type Config struct {
 
 // LoadConfig charge et valide les variables d'environnement.
 func LoadConfig() (*Config, error) {
-
-	// Charger le fichier .env quand il existe.
-	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("impossible de charger le fichier .env: %w", err)
+	if err := loadEnvironment(); err != nil {
+		return nil, err
 	}
 
 	// Récupérer les ports
@@ -128,6 +126,44 @@ func LoadConfig() (*Config, error) {
 	return cfg, nil
 }
 
+// loadEnvironment charge le fichier adapté à l'environnement.
+// ENV_FILE permet une sélection explicite; sans cette variable, APP_ENV=test charge automatiquement .env_test.
+func loadEnvironment() error {
+	envFile := strings.TrimSpace(os.Getenv("ENV_FILE"))
+
+	if envFile != "" {
+		if err := godotenv.Load(envFile); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("fichier d'environnement introuvable : %s", envFile)
+			}
+			return fmt.Errorf("impossible de charger le fichier d'environnement %s: %w", envFile, err)
+		}
+		return nil
+	}
+
+	appEnv := strings.TrimSpace(os.Getenv("APP_ENV"))
+	if appEnv == "" {
+		baseValues, err := godotenv.Read(".env")
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("impossible de lire le fichier .env: %w", err)
+		}
+		appEnv = strings.TrimSpace(baseValues["APP_ENV"])
+	}
+
+	if strings.EqualFold(appEnv, "test") {
+		if err := godotenv.Load(".env_test"); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("fichier d'environnement test introuvable : .env_test")
+			}
+			return fmt.Errorf("impossible de charger le fichier .env_test: %w", err)
+		}
+	} else if err := godotenv.Load(".env"); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("impossible de charger le fichier .env: %w", err)
+	}
+
+	return nil
+}
+
 // Validate vérifie la validité de la configuration.
 func (cfg *Config) Validate() error {
 
@@ -170,8 +206,12 @@ func (cfg *Config) Validate() error {
 		return fmt.Errorf("SMTP_USER est requis")
 	}
 
-	if cfg.SMTPPassword == "" {
+	/*	if cfg.SMTPPassword == "" {
 		return fmt.Errorf("SMTP_PASSWORD est requis")
+	} */
+
+	if cfg.AppEnv != "test" && cfg.SMTPPassword == "" {
+		return fmt.Errorf("SMTP_PASSWORD est requis hors environnement de test")
 	}
 
 	if cfg.SMTPFrom == "" {
@@ -180,8 +220,8 @@ func (cfg *Config) Validate() error {
 	if _, err := mail.ParseAddress(cfg.SMTPFrom); err != nil {
 		return fmt.Errorf("SMTP_FROM invalide: %w", err)
 	}
-	if !cfg.SMTPTLS {
-		return fmt.Errorf("SMTP_TLS doit être activé")
+	if cfg.AppEnv != "test" && !cfg.SMTPTLS {
+		return fmt.Errorf("SMTP_TLS doit être activé hors environnement de test")
 	}
 
 	// Redis
