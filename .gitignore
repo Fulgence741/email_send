@@ -1,6 +1,5 @@
 # Variables d'environnement
 .env
-.env_test
 .env.*
 !.env.example
 

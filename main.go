@@ -87,6 +87,7 @@ func main() {
 
 	// Création du client SMTP.
 	smtpClient := email.NewSMTPClient(cfg)
+	defer smtpClient.Close()
 
 	// Enregistrement des routes.
 	email.RegisterRoutes(

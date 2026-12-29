@@ -20,10 +20,18 @@ func NewRateLimitRedisClient(cfg *setting.Config) (*redis.Client, error) {
 	}
 
 	rdb := redis.NewClient(&redis.Options{
-		Addr:     net.JoinHostPort(cfg.RedisHost, strconv.Itoa(cfg.RedisPort)),
-		Username: cfg.RedisRateLimitUsername,
-		Password: cfg.RedisRateLimitPassword,
-		DB:       0,
+		Addr:            net.JoinHostPort(cfg.RedisHost, strconv.Itoa(cfg.RedisPort)),
+		Username:        cfg.RedisRateLimitUsername,
+		Password:        cfg.RedisRateLimitPassword,
+		DB:              0,
+		PoolSize:        cfg.RedisPoolSize,
+		MinIdleConns:    cfg.RedisMinIdleConns,
+		MaxRetries:      cfg.RedisMaxRetries,
+		DialTimeout:     5 * time.Second,
+		ReadTimeout:     3 * time.Second,
+		WriteTimeout:    3 * time.Second,
+		PoolTimeout:     4 * time.Second,
+		ConnMaxIdleTime: 5 * time.Minute,
 	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -48,10 +56,18 @@ func NewCacheRedisClient(cfg *setting.Config) (*redis.Client, error) {
 	}
 
 	rdb := redis.NewClient(&redis.Options{
-		Addr:     net.JoinHostPort(cfg.RedisHost, strconv.Itoa(cfg.RedisPort)),
-		Username: cfg.RedisCacheUsername,
-		Password: cfg.RedisCachePassword,
-		DB:       0,
+		Addr:            net.JoinHostPort(cfg.RedisHost, strconv.Itoa(cfg.RedisPort)),
+		Username:        cfg.RedisCacheUsername,
+		Password:        cfg.RedisCachePassword,
+		DB:              0,
+		PoolSize:        cfg.RedisPoolSize,
+		MinIdleConns:    cfg.RedisMinIdleConns,
+		MaxRetries:      cfg.RedisMaxRetries,
+		DialTimeout:     5 * time.Second,
+		ReadTimeout:     3 * time.Second,
+		WriteTimeout:    3 * time.Second,
+		PoolTimeout:     4 * time.Second,
+		ConnMaxIdleTime: 5 * time.Minute,
 	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

@@ -1,12 +1,12 @@
 package setting
 
 import (
-	"errors"
 	"fmt"
 	"net/mail"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/joho/godotenv"
 )
@@ -17,12 +17,16 @@ type Config struct {
 	AppPort                  int
 	SchedulerIntervalSeconds int
 
-	DBHost     string
-	DBPort     int
-	DBUser     string
-	DBPassword string
-	DBName     string
-	DBSSLMode  string
+	DBHost            string
+	DBPort            int
+	DBUser            string
+	DBPassword        string
+	DBName            string
+	DBSSLMode         string
+	DBMaxOpenConns    int
+	DBMaxIdleConns    int
+	DBConnMaxLifetime time.Duration
+	DBConnMaxIdleTime time.Duration
 
 	SMTPHost     string
 	SMTPPort     int
@@ -30,9 +34,13 @@ type Config struct {
 	SMTPPassword string
 	SMTPFrom     string
 	SMTPTLS      bool
+	SMTPPoolSize int
 
-	RedisHost string
-	RedisPort int
+	RedisHost         string
+	RedisPort         int
+	RedisPoolSize     int
+	RedisMinIdleConns int
+	RedisMaxRetries   int
 
 	RedisRateLimitUsername string
 	RedisRateLimitPassword string
@@ -69,7 +77,42 @@ func LoadConfig() (*Config, error) {
 	}
 
 	// Récupérer l'intervalle de passage du planificateur.
-	schedulerInterval, err := getIntEnv("SCHEDULER_INTERVAL_SECONDS", "5")
+	schedulerInterval, err := getIntEnv("SCHEDULER_INTERVAL_SECONDS", "1 ")
+	if err != nil {
+		return nil, err
+	}
+
+	dbMaxOpenConns, err := getIntEnv("DB_MAX_OPEN_CONNS", "25")
+	if err != nil {
+		return nil, err
+	}
+	dbMaxIdleConns, err := getIntEnv("DB_MAX_IDLE_CONNS", "10")
+	if err != nil {
+		return nil, err
+	}
+	dbConnMaxLifetime, err := getDurationEnv("DB_CONN_MAX_LIFETIME", "30m")
+	if err != nil {
+		return nil, err
+	}
+	dbConnMaxIdleTime, err := getDurationEnv("DB_CONN_MAX_IDLE_TIME", "5m")
+	if err != nil {
+		return nil, err
+	}
+
+	smtpPoolSize, err := getIntEnv("SMTP_POOL_SIZE", "5")
+	if err != nil {
+		return nil, err
+	}
+
+	redisPoolSize, err := getIntEnv("REDIS_POOL_SIZE", "20")
+	if err != nil {
+		return nil, err
+	}
+	redisMinIdleConns, err := getIntEnv("REDIS_MIN_IDLE_CONNS", "5")
+	if err != nil {
+		return nil, err
+	}
+	redisMaxRetries, err := getIntEnv("REDIS_MAX_RETRIES", "3")
 	if err != nil {
 		return nil, err
 	}
@@ -89,12 +132,16 @@ func LoadConfig() (*Config, error) {
 		SchedulerIntervalSeconds: schedulerInterval,
 
 		// base de donnée
-		DBHost:     getEnv("DB_HOST", "localhost"),
-		DBPort:     dbPort,
-		DBUser:     getEnv("DB_USER", ""),
-		DBPassword: getEnv("DB_PASSWORD", ""),
-		DBName:     getEnv("DB_NAME", ""),
-		DBSSLMode:  getEnv("DB_SSLMODE", "disable"),
+		DBHost:            getEnv("DB_HOST", "localhost"),
+		DBPort:            dbPort,
+		DBUser:            getEnv("DB_USER", ""),
+		DBPassword:        getEnv("DB_PASSWORD", ""),
+		DBName:            getEnv("DB_NAME", ""),
+		DBSSLMode:         getEnv("DB_SSLMODE", "disable"),
+		DBMaxOpenConns:    dbMaxOpenConns,
+		DBMaxIdleConns:    dbMaxIdleConns,
+		DBConnMaxLifetime: dbConnMaxLifetime,
+		DBConnMaxIdleTime: dbConnMaxIdleTime,
 
 		// serveur smtp
 		SMTPHost:     getEnv("SMTP_HOST", ""),
@@ -103,10 +150,14 @@ func LoadConfig() (*Config, error) {
 		SMTPPassword: getEnv("SMTP_PASSWORD", ""),
 		SMTPFrom:     getEnv("SMTP_FROM", ""),
 		SMTPTLS:      smtpTLS,
+		SMTPPoolSize: smtpPoolSize,
 
 		// redis
-		RedisHost: getEnv("REDIS_HOST", "localhost"),
-		RedisPort: redisPort,
+		RedisHost:         getEnv("REDIS_HOST", "localhost"),
+		RedisPort:         redisPort,
+		RedisPoolSize:     redisPoolSize,
+		RedisMinIdleConns: redisMinIdleConns,
+		RedisMaxRetries:   redisMaxRetries,
 
 		//redis rate limit
 		RedisRateLimitUsername: getEnv("REDIS_RATE_LIMIT_USERNAME", ""),
@@ -127,49 +178,20 @@ func LoadConfig() (*Config, error) {
 }
 
 // loadEnvironment charge le fichier adapté à l'environnement.
-// ENV_FILE permet une sélection explicite; sans cette variable, APP_ENV=test charge automatiquement .env_test.
 func loadEnvironment() error {
-	envFile := strings.TrimSpace(os.Getenv("ENV_FILE"))
-
-	if envFile != "" {
-		if err := godotenv.Load(envFile); err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				return fmt.Errorf("fichier d'environnement introuvable : %s", envFile)
-			}
-			return fmt.Errorf("impossible de charger le fichier d'environnement %s: %w", envFile, err)
-		}
-		return nil
-	}
-
-	appEnv := strings.TrimSpace(os.Getenv("APP_ENV"))
-	if appEnv == "" {
-		baseValues, err := godotenv.Read(".env")
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("impossible de lire le fichier .env: %w", err)
-		}
-		appEnv = strings.TrimSpace(baseValues["APP_ENV"])
-	}
-
-	if strings.EqualFold(appEnv, "test") {
-		if err := godotenv.Load(".env_test"); err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				return fmt.Errorf("fichier d'environnement test introuvable : .env_test")
-			}
-			return fmt.Errorf("impossible de charger le fichier .env_test: %w", err)
-		}
-	} else if err := godotenv.Load(".env"); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := godotenv.Load(".env"); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("impossible de charger le fichier .env: %w", err)
 	}
-
 	return nil
 }
 
 // Validate vérifie la validité de la configuration.
 func (cfg *Config) Validate() error {
-
 	if cfg == nil {
 		return fmt.Errorf("configuration absente")
 	}
+
+	cfg.AppEnv = strings.ToLower(strings.TrimSpace(cfg.AppEnv))
 
 	// Application
 	if cfg.AppPort < 1 || cfg.AppPort > 65535 {
@@ -192,6 +214,15 @@ func (cfg *Config) Validate() error {
 	if cfg.DBName == "" {
 		return fmt.Errorf("DB_NAME est requis")
 	}
+	if cfg.DBMaxIdleConns > cfg.DBMaxOpenConns {
+		return fmt.Errorf("DB_MAX_IDLE_CONNS ne peut pas dépasser DB_MAX_OPEN_CONNS")
+	}
+	if cfg.DBConnMaxLifetime <= 0 {
+		return fmt.Errorf("DB_CONN_MAX_LIFETIME doit être supérieur à zéro")
+	}
+	if cfg.DBConnMaxIdleTime <= 0 {
+		return fmt.Errorf("DB_CONN_MAX_IDLE_TIME doit être supérieur à zéro")
+	}
 
 	// SMTP
 	if cfg.SMTPHost == "" {
@@ -202,16 +233,9 @@ func (cfg *Config) Validate() error {
 		return fmt.Errorf("SMTP_PORT invalide")
 	}
 
-	if cfg.SMTPUser == "" {
-		return fmt.Errorf("SMTP_USER est requis")
-	}
-
-	/*	if cfg.SMTPPassword == "" {
-		return fmt.Errorf("SMTP_PASSWORD est requis")
-	} */
-
-	if cfg.AppEnv != "test" && cfg.SMTPPassword == "" {
-		return fmt.Errorf("SMTP_PASSWORD est requis hors environnement de test")
+	cfg.SMTPUser = strings.TrimSpace(cfg.SMTPUser)
+	if cfg.SMTPUser != "" && cfg.SMTPPassword == "" {
+		return fmt.Errorf("SMTP_PASSWORD est requis est défini")
 	}
 
 	if cfg.SMTPFrom == "" {
@@ -220,8 +244,8 @@ func (cfg *Config) Validate() error {
 	if _, err := mail.ParseAddress(cfg.SMTPFrom); err != nil {
 		return fmt.Errorf("SMTP_FROM invalide: %w", err)
 	}
-	if cfg.AppEnv != "test" && !cfg.SMTPTLS {
-		return fmt.Errorf("SMTP_TLS doit être activé hors environnement de test")
+	if cfg.SMTPPoolSize < 1 {
+		return fmt.Errorf("SMTP_POOL_SIZE doit être supérieur à zéro")
 	}
 
 	// Redis
@@ -231,18 +255,8 @@ func (cfg *Config) Validate() error {
 	if cfg.RedisHost == "" {
 		return fmt.Errorf("REDIS_HOST est requis")
 	}
-	if cfg.RedisRateLimitUsername == "" {
-		return fmt.Errorf("REDIS_RATE_LIMIT_USERNAME est requis")
-	}
-
-	if cfg.RedisRateLimitPassword == "" {
-		return fmt.Errorf("REDIS_RATE_LIMIT_PASSWORD est requis")
-	}
-	if cfg.RedisCacheUsername == "" {
-		return fmt.Errorf("REDIS_CACHE_USERNAME est requis")
-	}
-	if cfg.RedisCachePassword == "" {
-		return fmt.Errorf("REDIS_CACHE_PASSWORD est requis")
+	if cfg.RedisMinIdleConns > cfg.RedisPoolSize {
+		return fmt.Errorf("REDIS_MIN_IDLE_CONNS ne peut pas dépasser REDIS_POOL_SIZE")
 	}
 	return nil
 }
@@ -277,5 +291,14 @@ func getIntEnv(key, fallback string) (int, error) {
 		return 0, fmt.Errorf("%s doit être compris entre 1 et 65535", key)
 	}
 
+	return result, nil
+}
+
+func getDurationEnv(key, fallback string) (time.Duration, error) {
+	value := getEnv(key, fallback)
+	result, err := time.ParseDuration(value)
+	if err != nil {
+		return 0, fmt.Errorf("%s doit être une durée valide : %w", key, err)
+	}
 	return result, nil
 }
